@@ -34,7 +34,9 @@ function fmt(n, min) {
   const txt = num(Math.abs(n), Estado.moneda === 'PESO' ? 0 : 2, Estado.moneda === 'PESO' ? 0 : min);
   return (n < 0 && /[1-9]/.test(txt) ? '-' : '') + sym() + txt; // sin signo si se redondea a cero
 }
-const fmtEje = v => fmt(v, 0); // ejes de gráficos: sin decimales de relleno
+// Ejes de gráficos: sin decimales de relleno, y en pesos abrevia los millones ($400 M)
+const fmtEje = v => Estado.moneda === 'PESO' && Math.abs(v) >= 1e6
+  ? (v < 0 ? '-' : '') + '$' + num(Math.abs(v) / 1e6, 2, 0) + ' M' : fmt(v, 0);
 function fmtP(n, d = 2) { return n == null || isNaN(n) ? '—' : num(n, d) + '%'; }
 function fmtAnos(n) { return n == null ? 'No recupera' : num(n, 1) + ' años'; }
 

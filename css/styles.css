@@ -179,9 +179,6 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
 .pill-neg{background:var(--red-bg);color:var(--red)}
 .pill-gris{background:var(--surface2);color:var(--muted)}
 .pill-neu{background:var(--amber-bg);color:var(--amber)}
-.van-cell{display:flex;align-items:center;justify-content:flex-end;gap:8px}
-.van-cell .van-bar-track{width:48px;height:5px;background:var(--surface2);border-radius:3px;overflow:hidden;flex-shrink:0}
-.van-cell .van-bar-fill{display:block;height:100%;background:currentColor}
 .sub-h{font-size:13px;font-weight:600;margin-top:24px}
 .esc-table{min-width:440px}
 .esc-table .input{width:90px;margin-left:auto;padding:5px 8px;font-size:13px;text-align:right}

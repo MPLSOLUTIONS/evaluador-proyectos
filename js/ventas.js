@@ -6,8 +6,8 @@
 
 /* v = ventas, c = costos: misma tabla, distintos datos */
 const TABLAS = {
-  v: { rows: 'ventaRows', nuevo: 'Nuevo ingreso', label: 'Ingresos', canvas: 'chart-ventas', color: 'rgba(26,115,184,0.85)', chart: null },
-  c: { rows: 'costoRows', nuevo: 'Nuevo costo',   label: 'Costos',   canvas: 'chart-costos', color: 'rgba(106,114,128,0.7)',  chart: null },
+  v: { rows: 'ventaRows', nuevo: 'Nuevo ingreso' },
+  c: { rows: 'costoRows', nuevo: 'Nuevo costo' },
 };
 const filas = prefix => Estado[TABLAS[prefix].rows];
 const etiquetasAnos = () => Array.from({ length: Estado.anos }, (_, i) => 'Año ' + (i + 1));
@@ -99,21 +99,42 @@ function recalcTotals(prefix) {
   const tot = getColTotals(filas(prefix), Estado.anos);
   const tds = el(prefix + '-tfoot').querySelectorAll('td');
   [...tot, suma(tot)].forEach((v, i) => tds[i + 1].textContent = fmt(v));
-  updateChart(prefix, tot);
+  renderVentasCostos();
 }
 
-/* ── Gráfico de barras ── */
-function updateChart(prefix, data) {
-  const t = TABLAS[prefix];
-  if (t.chart) {
-    t.chart.data.labels = etiquetasAnos();
-    t.chart.data.datasets[0].data = data;
-    t.chart.update();
+/* ── Gráfico: ventas y costos lado a lado, en la misma escala ── */
+let chartVC = null;
+
+function textoVentasCostos(ing, cost) {
+  if (![...ing, ...cost].some(v => v)) return 'Ingresa ventas y costos para ver el gráfico.';
+  const conPerdida = ing.map((v, i) => v < cost[i] ? i + 1 : 0).filter(Boolean);
+  const queda = ing[0] - cost[0];
+  const ano1 = queda >= 0
+    ? `En el año 1 quedan ${fmt(queda)}${ing[0] ? `, el ${fmtP(queda / ing[0] * 100, 0)} de las ventas` : ''}.`
+    : `En el año 1 faltan ${fmt(-queda)} para cubrir los costos.`;
+  const resto = !conPerdida.length ? 'Las ventas cubren los costos todos los años.'
+    : conPerdida.length === ing.length ? 'Las ventas no cubren los costos en ningún año.'
+    : `Las ventas no cubren los costos en ${conPerdida.length === 1 ? 'el año' : 'los años'} ${conPerdida.join(', ').replace(/, (\d+)$/, ' y $1')}.`;
+  return conPerdida.join() === '1' ? `Las ventas no cubren los costos en el año 1: faltan ${fmt(-queda)}.` : `${resto} ${ano1}`;
+}
+
+function renderVentasCostos() {
+  const series = ['v', 'c'].map(p => getColTotals(filas(p), Estado.anos));
+  el('vc-lectura').textContent = textoVentasCostos(...series);
+  if (chartVC) {
+    chartVC.data.labels = etiquetasAnos();
+    chartVC.data.datasets.forEach((ds, i) => ds.data = series[i]);
+    chartVC.update();
     return;
   }
-  t.chart = new Chart(el(t.canvas), { type: 'bar',
-    data: { labels: etiquetasAnos(), datasets: [{ label: t.label, data, backgroundColor: t.color, borderRadius: 3, maxBarThickness: 44 }] },
-    options: { ...OPCIONES_GRAFICO, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => fmt(c.raw) } } } } });
+  chartVC = new Chart(el('chart-vc'), { type: 'bar',
+    data: { labels: etiquetasAnos(), datasets: [['Ventas', '#1a73b8'], ['Costos', '#8a93a1']].map(([label, c], i) =>
+      ({ label, data: series[i], backgroundColor: c, borderRadius: 4, maxBarThickness: 60, categoryPercentage: 0.6 })) },
+    options: { ...OPCIONES_GRAFICO, interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { ...LEYENDA, onClick: null }, tooltip: { callbacks: {
+        label: c => `${c.dataset.label}: ${fmt(c.raw)}`,
+        footer: items => 'Queda: ' + fmt(items[0].raw - items[1].raw),
+      } } } } });
 }
 
 const LEYENDA = { position: 'top', labels: { usePointStyle: true, boxWidth: 8, boxHeight: 8, padding: 14 } };
