@@ -111,35 +111,72 @@ function renderFCFTable(f, acumulado) {
   ].filter(Boolean).join('') + '</tbody>';
 }
 
-/* ── Gráfico EBITDA vs FCN vs FCL acumulado ── */
-function renderFCFChart(f, acumulado) {
-  const series = [f.rows.map(r => r.ebitda), f.rows.map(r => r.fcn), acumulado];
+/* ── Gráfico: caja de cada año desde el Año 0, acumulado y punto de recuperación ── */
+const COLOR_CAJA = { sale: '#b42318', entra: '#166f37', acum: '#1b1f27' };
+
+function textoRecuperacion(f, acumulado) {
+  const final = acumulado[acumulado.length - 1];
+  const que = f.prestamo ? 'el capital propio que aportas' : 'la inversión';
+  if (f.veredicto === 'sindatos') return 'Ingresa la inversión, las ventas y los costos para ver el gráfico.';
+  if (f.pb === null) return `Con estos supuestos no se recupera ${que}: al terminar faltan ${fmt(-final)}.`;
+  if (f.pb === 0) return `El acumulado nunca es negativo. Al terminar, el proyecto acumula ${fmt(final)}.`;
+  return `Se recupera ${que} en ${fmtAnos(f.pb)}. Al terminar, el proyecto acumula ${fmt(final)}.`;
+}
+
+/* Marca donde el acumulado cruza el cero. Con líneas rectas coincide con el payback */
+const marcaPayback = { id: 'marcaPayback', afterDatasetsDraw(chart) {
+  const { pb } = Estado.lastFCF;
+  if (!pb) return;
+  const { ctx, scales: { x, y } } = chart;
+  const t = Math.floor(pb), x0 = x.getPixelForValue(t);
+  const px = pb > t ? x0 + (x.getPixelForValue(t + 1) - x0) * (pb - t) : x0;
+  const py = y.getPixelForValue(0);
+  ctx.save();
+  ctx.beginPath(); ctx.arc(px, py, 6, 0, 2 * Math.PI);
+  ctx.fillStyle = '#fff'; ctx.fill();
+  ctx.lineWidth = 3; ctx.strokeStyle = COLOR_CAJA.acum; ctx.stroke();
+  ctx.font = `600 12px ${Chart.defaults.font.family}`;
+  ctx.fillStyle = COLOR_CAJA.acum; ctx.textBaseline = 'top';
+  const txt = 'Recuperación: ' + fmtAnos(pb);
+  const cabe = px + ctx.measureText(txt).width < chart.chartArea.right;
+  ctx.textAlign = cabe ? 'left' : 'right';
+  ctx.fillText(txt, cabe ? px - 4 : px + 4, py + 11);
+  ctx.restore();
+} };
+
+function renderFCFChart(f, acumDesde1) {
+  const acumulado = [f.yr0, ...acumDesde1];
+  const labels = ['Año 0', ...etiquetasAnos()];
+  const colores = f.flujos.map(v => v < 0 ? COLOR_CAJA.sale : COLOR_CAJA.entra);
+  el('fcf-lectura').textContent = textoRecuperacion(f, acumulado);
 
   if (chartFCF) {
-    chartFCF.data.labels = etiquetasAnos();
-    chartFCF.data.datasets.forEach((ds, i) => ds.data = series[i]);
+    chartFCF.data.labels = labels;
+    const [barras, linea] = chartFCF.data.datasets;
+    Object.assign(barras, { data: f.flujos, backgroundColor: colores });
+    linea.data = acumulado;
     chartFCF.update();
     return;
   }
 
+  const { x, y } = OPCIONES_GRAFICO.scales;
   chartFCF = new Chart(el('chart-fcf'), {
-    data: { labels: etiquetasAnos(), datasets: [
-      { type: 'bar',  label: 'EBITDA', data: series[0], backgroundColor: 'rgba(26,115,184,0.18)',
-        borderColor: 'rgba(26,115,184,0.9)', borderWidth: 2, borderRadius: 4 },
-      { type: 'line', label: 'Flujo de Caja Neto', data: series[1], borderColor: 'rgba(27,31,39,0.9)',
-        backgroundColor: 'rgba(27,31,39,0.9)', borderWidth: 2, tension: 0.3, pointRadius: 3 },
-      { type: 'line', label: 'FCL Acumulado', data: series[2], borderColor: 'rgba(21,128,61,0.9)',
-        backgroundColor: 'rgba(21,128,61,0.9)', borderWidth: 2, tension: 0.3, pointRadius: 3, borderDash: [6, 3] },
+    data: { labels, datasets: [
+      { type: 'bar', label: 'Caja del año', data: f.flujos, backgroundColor: colores, borderRadius: 4, maxBarThickness: 44, order: 1 },
+      { type: 'line', label: 'Acumulado', data: acumulado, borderColor: COLOR_CAJA.acum, backgroundColor: COLOR_CAJA.acum,
+        borderWidth: 2, pointRadius: 4, pointBorderColor: '#fff', pointBorderWidth: 2, order: 0 },
     ] },
-    options: { ...OPCIONES_GRAFICO, plugins: {
-      legend: LEYENDA,
-      tooltip: { callbacks: {
-        label: c => `${c.dataset.label}: ${fmt(c.raw)}`,
-        afterBody: items => {
-          const a = items.find(i => i.datasetIndex === 2);
-          return a && a.dataset.data[a.dataIndex - 1] < 0 && a.dataset.data.slice(a.dataIndex).every(v => v >= 0) ? ['Punto de recuperación'] : [];
-        },
+    options: { ...OPCIONES_GRAFICO,
+      interaction: { mode: 'index', intersect: false },
+      // Espacio bajo el cero para la etiqueta de recuperación, y el cero más marcado
+      scales: { x, y: { ...y, grace: '10%', grid: { color: c => c.tick.value === 0 ? '#6a7280' : '#dbe8f2' } } },
+      plugins: {
+        legend: { ...LEYENDA, onClick: null, labels: { ...LEYENDA.labels, generateLabels: () =>
+          [['Sale caja', COLOR_CAJA.sale], ['Entra caja', COLOR_CAJA.entra], ['Acumulado desde el inicio', COLOR_CAJA.acum, 'line']]
+            .map(([text, c, pointStyle = 'rectRounded']) => ({ text, fillStyle: c, strokeStyle: c, lineWidth: pointStyle === 'line' ? 2 : 0, pointStyle, fontColor: '#525c6b' })) } },
+        tooltip: { itemSort: (a, b) => a.datasetIndex - b.datasetIndex,
+          callbacks: { label: c => `${c.dataset.label}: ${fmt(c.raw)}` } },
       } },
-    } },
+    plugins: [marcaPayback],
   });
 }
