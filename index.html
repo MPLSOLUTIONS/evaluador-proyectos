@@ -320,10 +320,11 @@
 
   <div class="card">
     <div class="card-header">
-      <h2>EBITDA, flujo neto y FCL acumulado <button type="button" class="tip" aria-label="Ayuda" data-tip="EBITDA: rentabilidad operativa anual. Flujo de Caja Neto: caja generada tras impuestos y deuda. FCL Acumulado: suma progresiva del Flujo de Caja Libre desde el Año 0; cuando cruza sobre cero marca el punto de recuperación (payback).">?</button></h2>
+      <h2>Caja de cada año y recuperación de la inversión <button type="button" class="tip" aria-label="Ayuda" data-tip="Cada barra es el Flujo de Caja Libre de ese año: roja si sale caja, verde si entra. La línea va sumando las barras desde el Año 0. Cuando cruza el cero, ya recuperaste lo invertido (payback simple, sin descontar).">?</button></h2>
     </div>
     <div class="card-body">
-      <div class="chart-wrap"><canvas id="chart-fcf"></canvas></div>
+      <p id="fcf-lectura"></p>
+      <div class="chart-wrap"><canvas id="chart-fcf" role="img" aria-labelledby="fcf-lectura"></canvas></div>
     </div>
   </div>
 
