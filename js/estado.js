@@ -7,9 +7,10 @@ const Estado = {
   valorUF: null,          // pesos por UF, lo ingresa el usuario al convertir
   financM: 'propio',      // 'propio' | 'mixto'
   tasaMet: 'manual',      // 'manual' | 'wacc'
-  ktModo: 'monto',        // 'monto' | 'meses'
+  ktModo: 'monto',        // 'monto' | 'meses' (de venta) | 'costos' (meses de costo)
   ktRecup: 'si',          // 'si' | 'no'
-  valorFinalM: 'libro',   // 'libro' | 'residual'
+  valorFinalM: 'libro',   // 'libro' | 'residual' | 'venta'
+  ventaImp: 'si',         // 'si' | 'no': impuesto por la venta de los activos
   anos: 5,
   ventaRows: [],          // [{nm, base, pcts[10], vals[10], modo[10]}]
   costoRows: [],
@@ -57,6 +58,7 @@ function marcar(toggleId, valor) {
 
 /* ── Pestañas: siempre se dibujan con los datos actuales ── */
 function pintarTab(n) {
+  if (n === 0) renderKTLineas();
   if (n === 1) { renderTabla('v'); renderTabla('c'); }
   if (n === 2) buildFCF();
   if (n === 3) buildResults();

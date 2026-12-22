@@ -28,7 +28,7 @@ function setMoneda(m) {
   // Menos cifras al volver de UF que al ir: así 500 → UF → 500 y no 499,99998
   const cifras  = m === 'UF' ? 8 : Estado.moneda === 'UF' ? 7 : 12;
   const conv    = v => +(v * factor).toPrecision(cifras);
-  document.querySelectorAll('.activo-val, .activo-resid, #f-monto, #p-kt')
+  document.querySelectorAll('.activo-val, .activo-resid, .activo-venta, #f-monto, #p-kt')
     .forEach(i => i.value = conv(+i.value || 0));
   [...Estado.ventaRows, ...Estado.costoRows].forEach(r => {
     r.base = conv(r.base || 0);
@@ -97,12 +97,29 @@ function getTasa() {
 function setKTModo(m) {
   Estado.ktModo = m;
   marcar('kt-modo-toggle', m);
-  el('kt-monto-box').classList.toggle('hidden', m === 'meses');
+  el('kt-monto-box').classList.toggle('hidden', m !== 'monto');
   el('kt-meses-box').classList.toggle('hidden', m === 'monto');
+  el('kt-costos-box').classList.toggle('hidden', m !== 'costos');
+  el('kt-meses-lbl').textContent  = m === 'costos' ? 'Meses de costo' : 'Meses de venta';
+  el('kt-meses-hint').textContent = m === 'costos' ? 'Crece junto con los costos elegidos' : 'Crece junto con las ventas';
+}
+/* Qué líneas de costo entran en el capital de trabajo. Sin marca previa, todas */
+function renderKTLineas() {
+  el('kt-lineas').innerHTML = Estado.costoRows.map((r, i) =>
+    `<label class="check"><input type="checkbox" ${r.kt === false ? '' : 'checked'}
+      oninput="Estado.costoRows[${i}].kt=this.checked"/> ${esc(r.nm)}</label>`).join('')
+    || '<p class="hint">Aún no hay costos: agrégalos en Ventas y costos.</p>';
+}
+/* Costos por año que financia el capital de trabajo; null si no depende de los costos */
+function baseKT() {
+  if (Estado.ktModo !== 'costos') return null;
+  const recargo = 1 + numVal('p-kt-iva') / 100;
+  return getColTotals(Estado.costoRows.filter(r => r.kt !== false), Estado.anos).map(v => v * recargo);
 }
 function setKTR(v) {
   Estado.ktRecup = v;
   marcar('kt-toggle', v);
+  el('kt-recup-box').classList.toggle('hidden', v === 'no');
 }
 
 /* ══════════════════════════════════════════
@@ -110,6 +127,9 @@ function setKTR(v) {
      val   : valor de compra (= inversión)
      vida  : vida útil en años (0 = no se deprecia)
      resid : valor residual al final de la vida útil
+     ano   : año de compra (0 = al inicio)
+     iva   : % de IVA que se paga al comprar y se recupera al año siguiente
+     venta : precio de venta al terminar el proyecto (solo con 'Precio de venta')
 ══════════════════════════════════════════ */
 
 let activoCnt = 0;
@@ -125,9 +145,10 @@ const TIPOS_ACTIVO = {
   [TIPO_ACTIVO_DEFAULT]:         { vida: 10, residPct: 0  },
 };
 
-function addActivo({ nm = 'Nuevo activo', tipo = TIPO_ACTIVO_DEFAULT, val = 0, vida, resid } = {}) {
+function addActivo({ nm = 'Nuevo activo', tipo = TIPO_ACTIVO_DEFAULT, val = 0, vida, resid, ano = 0, iva = 0, venta } = {}) {
   const id = ++activoCnt;
   const t = TIPOS_ACTIVO[tipo] || TIPOS_ACTIVO[TIPO_ACTIVO_DEFAULT];
+  resid ??= +(val * t.residPct / 100).toFixed(2);
 
   const div = document.createElement('div');
   div.className = 'activo-item';
@@ -149,7 +170,7 @@ function addActivo({ nm = 'Nuevo activo', tipo = TIPO_ACTIVO_DEFAULT, val = 0, v
     </div>
 
     <div class="field">
-      <label for="activo-val-${id}">Valor de compra <span class="munit"></span></label>${tipHtml('Costo total de adquisición del activo. Se suma a la inversión inicial del proyecto (Año 0).')}
+      <label for="activo-val-${id}">Valor de compra <span class="munit"></span></label>${tipHtml('Costo total de adquisición del activo. Sin IVA. Se paga en el año de compra.')}
       <input type="number" id="activo-val-${id}" class="activo-val" value="${val}" min="0" step="any"
         oninput="onValChange(${id})"/>
     </div>
@@ -162,7 +183,7 @@ function addActivo({ nm = 'Nuevo activo', tipo = TIPO_ACTIVO_DEFAULT, val = 0, v
 
     <div class="field">
       <label for="activo-resid-${id}">Valor residual <span class="munit"></span></label>${tipHtml('Valor estimado del activo al terminar su vida útil. Depreciación anual = (Valor de compra − Valor residual) ÷ Vida útil.')}
-      <input type="number" id="activo-resid-${id}" class="activo-resid" value="${resid ?? +(val * t.residPct / 100).toFixed(2)}"
+      <input type="number" id="activo-resid-${id}" class="activo-resid" value="${resid}"
         min="0" step="any" oninput="recalcActivos()"/>
       <p class="hint" id="activo-resid-pct-${id}"></p>
     </div>
@@ -171,6 +192,22 @@ function addActivo({ nm = 'Nuevo activo', tipo = TIPO_ACTIVO_DEFAULT, val = 0, v
       <label for="activo-dep-${id}">Dep. anual</label>
       <output class="readout" id="activo-dep-${id}">—</output>
       <p class="hint" id="activo-dep-anos-${id}"></p>
+    </div>
+
+    <div class="field">
+      <label for="activo-ano-${id}">Año de compra</label>${tipHtml('0 = al inicio del proyecto. Si compras el activo más adelante, por ejemplo una ampliación en el año 6, se paga ese año y se deprecia desde el siguiente.')}
+      <input type="number" id="activo-ano-${id}" value="${ano}" min="0" max="9" step="1" oninput="recalcActivos()"/>
+      <p class="hint" id="activo-ano-nota-${id}"></p>
+    </div>
+
+    <div class="field">
+      <label for="activo-iva-${id}">IVA de la compra (%)</label>${tipHtml('Se paga junto con la compra y se recupera al año siguiente. Deja 0 si no quieres considerarlo o si la compra no lleva IVA, como un terreno.')}
+      <input type="number" id="activo-iva-${id}" value="${iva}" min="0" max="100" step="any"/>
+    </div>
+
+    <div class="field solo-venta">
+      <label for="activo-venta-${id}">Precio de venta <span class="munit"></span></label>${tipHtml('En cuánto se vende el activo al terminar el proyecto. Puede ser distinto de su valor contable.')}
+      <input type="number" id="activo-venta-${id}" class="activo-venta" value="${venta ?? resid}" min="0" step="any" oninput="recalcActivos()"/>
     </div>`;
 
   el('activos-list').appendChild(div);
@@ -180,7 +217,7 @@ function addActivo({ nm = 'Nuevo activo', tipo = TIPO_ACTIVO_DEFAULT, val = 0, v
 /* ── Residual sugerido según la categoría ── */
 function onValChange(id) {
   const t = TIPOS_ACTIVO[el('activo-tipo-' + id).value];
-  el('activo-resid-' + id).value = +(numVal('activo-val-' + id) * t.residPct / 100).toFixed(2);
+  el('activo-resid-' + id).value = el('activo-venta-' + id).value = +(numVal('activo-val-' + id) * t.residPct / 100).toFixed(2);
   recalcActivos();
 }
 function onTipoChange(id) {
@@ -202,7 +239,10 @@ function leerActivos() {
       nm:    el('activo-nm-' + id).value,
       tipo:  el('activo-tipo-' + id).value,
       vida:  Math.max(0, numVal('activo-vida-' + id)),
-      resid: Math.min(val, Math.max(0, numVal('activo-resid-' + id))) };
+      resid: Math.min(val, Math.max(0, numVal('activo-resid-' + id))),
+      ano:   Math.max(0, Math.round(numVal('activo-ano-' + id))),
+      iva:   Math.max(0, numVal('activo-iva-' + id)),
+      venta: Math.max(0, numVal('activo-venta-' + id)) };
   });
 }
 
@@ -210,10 +250,16 @@ function leerActivos() {
 function setValorFinal(m) {
   Estado.valorFinalM = m;
   marcar('final-toggle', m);
+  el('activos-list').classList.toggle('con-venta', m === 'venta');
+  el('venta-imp-box').classList.toggle('hidden', m === 'libro');
   recalcActivos();
 }
-function valorFinalActivos(activos) {
-  return activos.reduce((t, a) => t + (Estado.valorFinalM === 'libro' ? valorLibro(a, Estado.anos) : a.resid), 0);
+function setVentaImp(v) {
+  Estado.ventaImp = v;
+  marcar('venta-imp-toggle', v);
+}
+function totalesDeActivos(activos) {
+  return totalesActivos(activos, Estado.anos, Estado.valorFinalM, Estado.ventaImp === 'si');
 }
 
 /* ── Recalcular resumen de activos ── */
@@ -223,11 +269,14 @@ function recalcActivos() {
     el('activo-dep-' + a.id).textContent = fmt(depAnual(a));
     el('activo-dep-anos-' + a.id).textContent = a.vida ? `Durante ${num(a.vida, 0)} año${a.vida === 1 ? '' : 's'}` : 'No se deprecia';
     el('activo-resid-pct-' + a.id).textContent = a.val ? fmtP(a.resid / a.val * 100, 0) + ' del valor de compra' : '';
+    el('activo-ano-nota-' + a.id).textContent = !a.ano ? 'Al inicio'
+      : a.ano < Estado.anos ? `Se deprecia desde el año ${a.ano + 1}` : `No cuenta: el proyecto termina el año ${Estado.anos}`;
   });
+  const t = totalesDeActivos(activos);
 
-  el('activos-inv-total').textContent   = fmt(activos.reduce((t, a) => t + a.val, 0));
-  el('activos-final-total').textContent = fmt(valorFinalActivos(activos));
+  el('activos-inv-total').textContent   = fmt([t.inv, ...t.invPost].reduce((x, y) => x + y, 0));
+  el('activos-final-total').textContent = fmt(t.valorFinal);
   el('activos-final-label').textContent = `Valor de los activos al año ${Estado.anos}`;
-  el('activos-dep-total').textContent   = fmt(activos.reduce((t, a) => t + depEnAno(a, 0), 0));
+  el('activos-dep-total').textContent   = fmt(t.dep[0]);
   refreshUnits();
 }

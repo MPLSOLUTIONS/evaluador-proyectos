@@ -7,18 +7,16 @@ let chartFCF = null;
 /* ── Reunir los datos de la pantalla para calculo.js ── */
 function leerDatos() {
   const anos = Estado.anos;
-  const activos = leerActivos();
   const { P, r, n } = leerPrestamo();
   const prestamo = Estado.financM === 'mixto' ? P : 0;
   return {
     ing:  getColTotals(Estado.ventaRows, anos),
     cost: getColTotals(Estado.costoRows, anos),
-    dep:  Array.from({ length: anos }, (_, i) => activos.reduce((t, a) => t + depEnAno(a, i), 0)),
-    inv:  activos.reduce((t, a) => t + a.val, 0),
-    valorFinal: valorFinalActivos(activos),
+    ...totalesDeActivos(leerActivos()),
     kt: numVal('p-kt'),
-    ktMeses: Estado.ktModo === 'meses' ? numVal('p-kt-meses') : null,
-    ktRecup: Estado.ktRecup === 'si',
+    ktMeses: Estado.ktModo === 'monto' ? null : numVal('p-kt-meses'),
+    ktBase: baseKT(),
+    ktRecup: Estado.ktRecup === 'si' ? numVal('p-kt-recup') / 100 : 0,
     tasa: getTasa(),
     tax: numVal('p-impuesto') / 100,
     prestamo,
@@ -43,6 +41,7 @@ function buildFCF() {
 /* ── Tabla de flujo de caja ── */
 function renderFCFTable(f, acumulado) {
   const mixto = Estado.financM === 'mixto';
+  const hay = k => f.rows.some(r => r[k]);
   const col = (k, signo = 1) => f.rows.map(r => signo * r[k]);
 
   const seccion = (label, tip) =>
@@ -70,8 +69,10 @@ function renderFCFTable(f, acumulado) {
       'EBITDA − Depreciaciones. Utilidad operativa después de descontar el desgaste de los activos.'),
     mixto && fila('ind', '(-) Gastos financieros (intereses)', null, col('interes', -1),
       'Intereses del préstamo sobre el saldo insoluto ese año (sistema francés). Se deducen de impuesto.'),
+    hay('ganVenta') && fila('ind', '(+) Ganancia o pérdida por venta de activos', null, col('ganVenta'),
+      'Precio de venta − valor contable. Si se vende más caro que su valor contable paga impuesto; si se vende más barato, la pérdida lo rebaja.'),
     fila('sub-row', 'EBT — Resultado antes de impuesto', null, col('ebt'),
-      'EBIT − Gastos financieros. Base sobre la cual se calcula el impuesto a la renta.'),
+      'EBIT − Gastos financieros + ganancia por venta de activos. Base sobre la cual se calcula el impuesto a la renta.'),
     fila('ind', '(-) Impuesto a la renta', null, col('impuesto', -1),
       '(EBT − pérdidas acumuladas de años anteriores) × tasa de impuesto. Si hay pérdida no se paga, y esa pérdida rebaja la base de los años siguientes.'),
     fila('sub-row', 'Utilidad neta', null, col('utilNeta'),
@@ -81,6 +82,8 @@ function renderFCFTable(f, acumulado) {
     fila('', '(+) Utilidad neta', null, col('utilNeta')),
     fila('ind', '(+) Depreciaciones (no caja)', null, col('depA'),
       'Se suma de vuelta porque fue descontada contablemente pero no implica una salida real de caja.'),
+    hay('ganVenta') && fila('ind', '(-) Ganancia o pérdida por venta (no caja)', null, col('ganVenta', -1),
+      'Se quita aquí porque la venta completa se suma más abajo, en el valor de los activos al término.'),
     fila('sub-row', 'Flujo de caja operacional (FCO)', null, col('fcOp'),
       'Utilidad neta + Depreciaciones. Caja generada por la operación del negocio, antes de pagos de deuda.'),
     mixto && fila('ind', '(-) Amortización préstamo', null, col('amort', -1),
@@ -89,14 +92,16 @@ function renderFCFTable(f, acumulado) {
       'FCO − Amortización del préstamo. Caja neta que efectivamente queda disponible cada año.'),
 
     seccion('Inversión, financiamiento y recuperaciones', 'Movimientos de caja del Año 0 (inversión, capital de trabajo, préstamo) y las recuperaciones del último año.'),
-    fila('', '(-) Inversión inicial', -f.inv, f.rows.map(() => null),
-      'Suma de los valores de compra de todos los activos (pestaña Supuestos). Sale de caja en el Año 0.'),
+    fila('', '(-) Inversión en activos', -f.inv, f.rows.map(r => r.invPost ? -r.invPost : null),
+      'Valor de compra de los activos (pestaña Supuestos), en el año en que se compra cada uno.'),
+    f.iva.some(v => v) && fila('ind', '(±) IVA de la inversión', -f.iva[0], col('iva'),
+      'Se paga al comprar cada activo y se recupera al año siguiente.'),
     fila('ind', '(-) Capital de trabajo', -f.ktIni, col('invKT', -1),
-      'Caja para operar. Si depende de las ventas, cada año se invierte lo que necesita el año siguiente.'),
+      'Caja para operar. Si depende de las ventas o los costos, cada año se invierte lo que necesita el año siguiente.'),
     mixto && fila('ind', '(+) Préstamo recibido', f.prestamo, f.rows.map(() => null),
       'Monto del préstamo que ingresa como caja en el Año 0, financiando parte de la inversión.'),
     f.valorFinal > 0 && fila('ind', '(+) Valor de los activos al término', null, col('valorFinal'),
-      'Lo que valen los activos en el último año, según el criterio elegido en Supuestos (valor contable o valor residual).'),
+      'Lo que valen los activos en el último año, según el criterio elegido en Supuestos (valor contable, valor residual o precio de venta).'),
     f.ktRecup && fila('ind', '(+) Recuperación capital de trabajo', null, col('recKT'),
       'El capital de trabajo invertido se recupera como ingreso en el último año (configurado en Supuestos).'),
     f.deuda.saldo > 0 && fila('ind', '(-) Saldo pendiente del préstamo', null, col('saldoDeuda', -1),
@@ -134,7 +139,7 @@ function renderFCFChart(f, acumulado) {
         label: c => `${c.dataset.label}: ${fmt(c.raw)}`,
         afterBody: items => {
           const a = items.find(i => i.datasetIndex === 2);
-          return a && a.raw >= 0 && a.dataset.data[a.dataIndex - 1] < 0 ? ['Punto de recuperación'] : [];
+          return a && a.dataset.data[a.dataIndex - 1] < 0 && a.dataset.data.slice(a.dataIndex).every(v => v >= 0) ? ['Punto de recuperación'] : [];
         },
       } },
     } },

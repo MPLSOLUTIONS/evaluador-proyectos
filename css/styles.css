@@ -193,6 +193,9 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
 .activo-head input{font-weight:600;font-size:14px;border:none;background:transparent;color:var(--text);font-family:var(--font);width:100%;outline:none;padding:2px 0}
 .activo-head input:focus{box-shadow:0 1px 0 var(--accent)}
 .activo-item .field{margin:0}
+#activos-list:not(.con-venta) .solo-venta{display:none}
+.check{display:flex!important;align-items:center;gap:8px;font-size:13px!important;color:var(--text)!important}
+.field .check input{width:16px;height:16px;flex-shrink:0;accent-color:var(--accent)}
 .readout{display:block;padding:8px 10px;background:var(--surface2);border-radius:var(--radius-sm);font-weight:600;font-size:14px}
 @media(max-width:700px){.activo-item{grid-template-columns:1fr 1fr}}
 
@@ -239,6 +242,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
   #informe{margin-bottom:12px}
   #informe h2{font-size:18px}
   .card,.metrics-grid,.viability,tr{break-inside:avoid}
+  .chart-wrap canvas{width:100%!important;height:auto!important}
   .table-scroll{overflow:visible;border:none}
   .fcf-table{min-width:0;font-size:9.5px}
   .fcf-table th,.fcf-table td{padding:3px 5px}

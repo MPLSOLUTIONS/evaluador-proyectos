@@ -86,6 +86,41 @@ caso('Nuevo producto (Ross, Westerfield y Jordan, análisis de proyectos)',
   ['Optimista: TIR (%)', 40.9, optimista.tir * 100, 0.05],
 ]);
 
+/* ── Caso 3: Universidad de Chile ── */
+const litros = [350000, 280000, 280000, 280000, 364000, 364000, 447720, 447720];
+const ventasCh = litros.map((l, i) => l * (i ? 540 : 450));
+const variable = litros.map(l => l * 225.9);
+const chile = {
+  ing: ventasCh, cost: ventasCh.map((v, i) => variable[i] + 33960000 + v * (i < 3 ? 0.05 : 0.03)),
+  ...totalesActivos([
+    { val: 5e6,  vida: 0,  resid: 0, venta: 5e6 },
+    { val: 35e6, vida: 20, resid: 0, venta: 12.25e6, iva: 18 },
+    { val: 16e6, vida: 10, resid: 0, venta: 5.6e6, iva: 18 },
+    { val: 8e6,  vida: 10, resid: 0, venta: 2.8e6, ano: 6 },
+  ], 8, 'venta', true),
+  kt: 0, ktMeses: 3, ktBase: variable.map(v => v * (1 + 0.18 * 0.488)), ktRecup: 1,
+  tasa: 0.12, tax: 0.15, prestamo: 0, deuda: sinDeuda(8),
+};
+const bebidas = calcularProyecto(chile);
+caso('Planta de bebidas (Universidad de Chile)', 'Fuente: <a href="https://users.dcc.uchile.cl/~anpereir/evaluacion/12EjemplosFlujoDeCaja.pdf">Ejemplos de flujo de caja, ejercicio 1</a>. '
+  + 'Incluye IVA de la inversión, una línea de producción comprada el año 6, capital de trabajo sobre el costo variable e impuesto por la venta de los activos.', [
+  ['Capital de trabajo inicial', 21502517, bebidas.ktIni, 0.6],
+  ['Ganancia o pérdida por venta de activos', -9950000, bebidas.rows[7].ganVenta, 0.6],
+  ...anos(bebidas, [-86682517, 45093003, 39966300, 39966300, 37376096, 63806760, 50663358, 85125920, 139774440]),
+  ['VAN', 194472888, bebidas.van, 0.6],
+  ['TIR (%)', 52.05, bebidas.tir * 100, 0.005],
+]);
+
+/* ── Caso 4: Universidad de Concepción ── */
+const udec = tax => calcularProyecto({ ing: Array(3).fill(300000), cost: Array(3).fill(219000),
+  ...totalesActivos([{ val: 178000, vida: 3, resid: 30000 }], 3, 'residual', true),
+  kt: 20000, ktMeses: null, ktRecup: 0.6, tasa: 0.11, tax, prestamo: 0, deuda: sinDeuda(3) });
+caso('Compra de maquinaria (Universidad de Concepción)', 'Fuente: <a href="https://www2.udec.cl/~jfuente/Ejercicios%20Evaluacion%20Proyectos_20041.pdf">Ejercicios de evaluación de proyectos, ejercicio 20</a>. '
+  + 'Se recupera el 60% del capital de trabajo. La parte con préstamo no se compara: usa pagos distintos cada año, y el evaluador solo tiene cuota fija.', [
+  ['VAN sin impuesto', 30651, udec(0).van, 0.6],
+  ['VAN con impuesto de 30%', 7436, udec(0.30).van, 0.6],
+]);
+
 /* ── Reglas que no aparecen en esos casos, con resultado calculado a mano ── */
 const simple = (ing, extra) => calcularProyecto({ ing, cost: ing.map(() => 0), dep: ing.map(() => 0), inv: 100, valorFinal: 0,
   kt: 0, ktMeses: null, ktRecup: true, tasa: 0.10, tax: 0, prestamo: 0, deuda: sinDeuda(ing.length), ...extra });
@@ -105,6 +140,14 @@ caso('Reglas propias del evaluador', 'No vienen de un libro: son resultados que 
   ['Valor contable a 5 años de una máquina de 100 (10 años, residual 10)', 55, valorLibro(maquina, 5), 1e-9],
   ['Sensibilidad: subir la inversión 50% da lo mismo que ingresar activos 50% más caros', simple(cinco, conDep(1.5)).van,
     calcularProyecto(variar({ ing: cinco, cost: Array(5).fill(0), kt: 0, ktMeses: null, ktRecup: true, tasa: 0.10, prestamo: 0, deuda: sinDeuda(5), ...conDep(1) }, { inversion: 50 })).van, 1e-9],
+  ['Lo mismo con IVA, compra en el año 6 y venta de activos (planta de bebidas)', calcularProyecto({ ...chile,
+      ...totalesActivos([[5e6, 0, 5e6, 0, 0], [35e6, 20, 12.25e6, 18, 0], [16e6, 10, 5.6e6, 18, 0], [8e6, 10, 2.8e6, 0, 6]].map(([val, vida, venta, iva, ano]) =>
+        ({ val: val * 1.5, vida, resid: 0, venta: venta * 1.5, iva, ano })), 8, 'venta', true) }).van,
+    calcularProyecto(variar(chile, { inversion: 50 })).van, 1e-6],
+  ['Vender en 80 un activo con valor contable 50, impuesto 27%: impuesto por la venta', 8.1,
+    calcularProyecto({ ing: [0], cost: [0], dep: [0], inv: 0, valorFinal: 80, libroFinal: 50, kt: 0, ktMeses: null, ktRecup: 1,
+      tasa: 0, tax: 0.27, prestamo: 0, deuda: sinDeuda(1) }).rows[0].impuesto, 1e-9],
+  ['Payback si una compra posterior vuelve a dejar el acumulado en negativo (−100, 120, −60, 80)', 2.5, payback([-100, 120, -60, 80]), 1e-9],
   ['Crecimiento de 0% mantiene el monto', 100, calcValsFromPcts({ base: 100, pcts: Array(10).fill(0), vals: [], modo: Array(10).fill('pct') })[4], 1e-9],
 ]);
 
