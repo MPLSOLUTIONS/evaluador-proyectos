@@ -94,8 +94,6 @@ function renderFCFTable(f, acumulado) {
     seccion('Inversión, financiamiento y recuperaciones', 'Movimientos de caja del Año 0 (inversión, capital de trabajo, préstamo) y las recuperaciones del último año.'),
     fila('', '(-) Inversión en activos', -f.inv, f.rows.map(r => r.invPost ? -r.invPost : null),
       'Valor de compra de los activos (pestaña Supuestos), en el año en que se compra cada uno.'),
-    f.iva.some(v => v) && fila('ind', '(±) IVA de la inversión', -f.iva[0], col('iva'),
-      'Se paga al comprar cada activo y se recupera al año siguiente.'),
     fila('ind', '(-) Capital de trabajo', -f.ktIni, col('invKT', -1),
       'Caja para operar. Si depende de las ventas o los costos, cada año se invierte lo que necesita el año siguiente.'),
     mixto && fila('ind', '(+) Préstamo recibido', f.prestamo, f.rows.map(() => null),

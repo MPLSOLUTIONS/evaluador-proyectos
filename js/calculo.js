@@ -25,8 +25,8 @@ function getColTotals(rows, anos) {
   return t;
 }
 
-/* ── Activos: { val, vida, resid, ano, iva, venta }. vida 0 = no se deprecia (terrenos)
-   ano: año de compra (0 = al inicio); se deprecia desde el año siguiente. iva: % sobre el valor de compra ── */
+/* ── Activos: { val, vida, resid, ano, venta }. vida 0 = no se deprecia (terrenos)
+   ano: año de compra (0 = al inicio); se deprecia desde el año siguiente ── */
 function depAnual(a) { return a.vida > 0 ? (a.val - a.resid) / a.vida : 0; }
 function depEnAno(a, i) { // i: 0 = Año 1
   const uso = i - (a.ano || 0);
@@ -46,7 +46,6 @@ function totalesActivos(activos, anos, modoFinal, impVenta) {
     dep: Array.from({ length: anos }, (_, i) => suma(a => depEnAno(a, i))),
     inv: compras[0],
     invPost: compras.slice(1),
-    iva: porAno(a => a.val * (a.iva || 0) / 100),
     valorFinal: modoFinal === 'libro' ? libro : suma(a => modoFinal === 'venta' ? a.venta : a.resid),
     libroFinal: impVenta ? libro : null,
   };
@@ -102,8 +101,7 @@ function payback(flujos) {
    ktMeses: si no es null, el capital de trabajo de cada año son esos meses de venta,
             o de ktBase[] (costos) si viene.
    ktRecup: parte del capital de trabajo que se recupera, de 0 a 1.
-   Opcionales: invPost[] (compras desde el Año 1), iva[] (IVA de las compras desde el Año 0, se recupera
-   al año siguiente) y libroFinal (valor contable de lo vendido, para el impuesto por la venta). */
+   Montos sin IVA. Opcionales: invPost[] (compras desde el Año 1) y libroFinal (valor contable de lo vendido, para el impuesto por la venta). */
 function calcularProyecto(d) {
   const n = d.ing.length;
   const nivelKT = d.ing.map((v, i) => d.ktMeses == null ? d.kt : (d.ktBase ? d.ktBase[i] : v) * d.ktMeses / 12);
@@ -129,16 +127,15 @@ function calcularProyecto(d) {
     const invKT      = ultimo ? 0 : nivelKT[i + 1] - nivelKT[i];
     const recKT      = ultimo ? nivelKT[i] * d.ktRecup : 0;
     const invPost    = d.invPost?.[i] || 0;
-    const iva        = (d.iva?.[i] || 0) - (d.iva?.[i + 1] || 0); // recupera el del año anterior, paga el de este
     const saldoDeuda = ultimo ? d.deuda.saldo : 0;
-    const fcl        = fcn - invPost + iva - invKT + recKT + valorFinal - saldoDeuda;
+    const fcl        = fcn - invPost - invKT + recKT + valorFinal - saldoDeuda;
 
     return { ing, cost, ebitda, depA, ebit, interes, ganVenta, ebt, impuesto, utilNeta, fcOp, amort, fcn,
-             invPost, iva, invKT, recKT, valorFinal, saldoDeuda, fcl };
+             invPost, invKT, recKT, valorFinal, saldoDeuda, fcl };
   });
 
   const ktIni  = nivelKT[0];
-  const yr0    = d.prestamo - d.inv - (d.iva?.[0] || 0) - ktIni;
+  const yr0    = d.prestamo - d.inv - ktIni;
   const flujos = [yr0, ...rows.map(r => r.fcl)];
   const desc   = flujos.map((f, t) => f / Math.pow(1 + d.tasa, t));
   const van    = desc.reduce((a, b) => a + b, 0);
@@ -160,7 +157,6 @@ function variar(d, v) {
     inv:  d.inv * k('inversion'),
     dep:  d.dep.map(x => x * k('inversion')),
     invPost: d.invPost?.map(x => x * k('inversion')),
-    iva:     d.iva?.map(x => x * k('inversion')),
     ktBase:  d.ktBase?.map(x => x * k('costos')),
     valorFinal: d.valorFinal * k('inversion'),
     libroFinal: d.libroFinal == null ? null : d.libroFinal * k('inversion'),

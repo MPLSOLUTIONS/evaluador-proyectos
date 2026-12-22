@@ -113,8 +113,7 @@ function renderKTLineas() {
 /* Costos por año que financia el capital de trabajo; null si no depende de los costos */
 function baseKT() {
   if (Estado.ktModo !== 'costos') return null;
-  const recargo = 1 + numVal('p-kt-iva') / 100;
-  return getColTotals(Estado.costoRows.filter(r => r.kt !== false), Estado.anos).map(v => v * recargo);
+  return getColTotals(Estado.costoRows.filter(r => r.kt !== false), Estado.anos);
 }
 function setKTR(v) {
   Estado.ktRecup = v;
@@ -128,7 +127,6 @@ function setKTR(v) {
      vida  : vida útil en años (0 = no se deprecia)
      resid : valor residual al final de la vida útil
      ano   : año de compra (0 = al inicio)
-     iva   : % de IVA que se paga al comprar y se recupera al año siguiente
      venta : precio de venta al terminar el proyecto (solo con 'Precio de venta')
 ══════════════════════════════════════════ */
 
@@ -145,7 +143,7 @@ const TIPOS_ACTIVO = {
   [TIPO_ACTIVO_DEFAULT]:         { vida: 10, residPct: 0  },
 };
 
-function addActivo({ nm = 'Nuevo activo', tipo = TIPO_ACTIVO_DEFAULT, val = 0, vida, resid, ano = 0, iva = 0, venta } = {}) {
+function addActivo({ nm = 'Nuevo activo', tipo = TIPO_ACTIVO_DEFAULT, val = 0, vida, resid, ano = 0, venta } = {}) {
   const id = ++activoCnt;
   const t = TIPOS_ACTIVO[tipo] || TIPOS_ACTIVO[TIPO_ACTIVO_DEFAULT];
   resid ??= +(val * t.residPct / 100).toFixed(2);
@@ -200,11 +198,6 @@ function addActivo({ nm = 'Nuevo activo', tipo = TIPO_ACTIVO_DEFAULT, val = 0, v
       <p class="hint" id="activo-ano-nota-${id}"></p>
     </div>
 
-    <div class="field">
-      <label for="activo-iva-${id}">IVA de la compra (%)</label>${tipHtml('Se paga junto con la compra y se recupera al año siguiente. Deja 0 si no quieres considerarlo o si la compra no lleva IVA, como un terreno.')}
-      <input type="number" id="activo-iva-${id}" value="${iva}" min="0" max="100" step="any"/>
-    </div>
-
     <div class="field solo-venta">
       <label for="activo-venta-${id}">Precio de venta <span class="munit"></span></label>${tipHtml('En cuánto se vende el activo al terminar el proyecto. Puede ser distinto de su valor contable.')}
       <input type="number" id="activo-venta-${id}" class="activo-venta" value="${venta ?? resid}" min="0" step="any" oninput="recalcActivos()"/>
@@ -241,7 +234,6 @@ function leerActivos() {
       vida:  Math.max(0, numVal('activo-vida-' + id)),
       resid: Math.min(val, Math.max(0, numVal('activo-resid-' + id))),
       ano:   Math.max(0, Math.round(numVal('activo-ano-' + id))),
-      iva:   Math.max(0, numVal('activo-iva-' + id)),
       venta: Math.max(0, numVal('activo-venta-' + id)) };
   });
 }

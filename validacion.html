@@ -94,21 +94,25 @@ const chile = {
   ing: ventasCh, cost: ventasCh.map((v, i) => variable[i] + 33960000 + v * (i < 3 ? 0.05 : 0.03)),
   ...totalesActivos([
     { val: 5e6,  vida: 0,  resid: 0, venta: 5e6 },
-    { val: 35e6, vida: 20, resid: 0, venta: 12.25e6, iva: 18 },
-    { val: 16e6, vida: 10, resid: 0, venta: 5.6e6, iva: 18 },
+    { val: 35e6, vida: 20, resid: 0, venta: 12.25e6 },
+    { val: 16e6, vida: 10, resid: 0, venta: 5.6e6 },
     { val: 8e6,  vida: 10, resid: 0, venta: 2.8e6, ano: 6 },
   ], 8, 'venta', true),
   kt: 0, ktMeses: 3, ktBase: variable.map(v => v * (1 + 0.18 * 0.488)), ktRecup: 1,
   tasa: 0.12, tax: 0.15, prestamo: 0, deuda: sinDeuda(8),
 };
 const bebidas = calcularProyecto(chile);
+// El evaluador trabaja sin IVA; la pauta paga 18% sobre galpón y máquinas (51 millones) y lo recupera el año 1
+const ivaCh = 0.18 * 51e6;
+const conIVA = bebidas.flujos.map((f, t) => f + (t === 0 ? -ivaCh : t === 1 ? ivaCh : 0));
 caso('Planta de bebidas (Universidad de Chile)', 'Fuente: <a href="https://users.dcc.uchile.cl/~anpereir/evaluacion/12EjemplosFlujoDeCaja.pdf">Ejemplos de flujo de caja, ejercicio 1</a>. '
-  + 'Incluye IVA de la inversión, una línea de producción comprada el año 6, capital de trabajo sobre el costo variable e impuesto por la venta de los activos.', [
+  + 'Incluye una línea de producción comprada el año 6, capital de trabajo sobre el costo variable e impuesto por la venta de los activos. '
+  + 'El evaluador trabaja sin IVA y la pauta sí lo considera: para comparar, aquí se suma aparte el IVA de la inversión y el de los insumos.', [
   ['Capital de trabajo inicial', 21502517, bebidas.ktIni, 0.6],
   ['Ganancia o pérdida por venta de activos', -9950000, bebidas.rows[7].ganVenta, 0.6],
-  ...anos(bebidas, [-86682517, 45093003, 39966300, 39966300, 37376096, 63806760, 50663358, 85125920, 139774440]),
-  ['VAN', 194472888, bebidas.van, 0.6],
-  ['TIR (%)', 52.05, bebidas.tir * 100, 0.005],
+  ...anos({ flujos: conIVA }, [-86682517, 45093003, 39966300, 39966300, 37376096, 63806760, 50663358, 85125920, 139774440]),
+  ['VAN', 194472888, conIVA.reduce((t, f, i) => t + f / 1.12 ** i, 0), 0.6],
+  ['TIR (%)', 52.05, calcTIR(conIVA) * 100, 0.005],
 ]);
 
 /* ── Caso 4: Universidad de Concepción ── */
@@ -140,9 +144,9 @@ caso('Reglas propias del evaluador', 'No vienen de un libro: son resultados que 
   ['Valor contable a 5 años de una máquina de 100 (10 años, residual 10)', 55, valorLibro(maquina, 5), 1e-9],
   ['Sensibilidad: subir la inversión 50% da lo mismo que ingresar activos 50% más caros', simple(cinco, conDep(1.5)).van,
     calcularProyecto(variar({ ing: cinco, cost: Array(5).fill(0), kt: 0, ktMeses: null, ktRecup: true, tasa: 0.10, prestamo: 0, deuda: sinDeuda(5), ...conDep(1) }, { inversion: 50 })).van, 1e-9],
-  ['Lo mismo con IVA, compra en el año 6 y venta de activos (planta de bebidas)', calcularProyecto({ ...chile,
-      ...totalesActivos([[5e6, 0, 5e6, 0, 0], [35e6, 20, 12.25e6, 18, 0], [16e6, 10, 5.6e6, 18, 0], [8e6, 10, 2.8e6, 0, 6]].map(([val, vida, venta, iva, ano]) =>
-        ({ val: val * 1.5, vida, resid: 0, venta: venta * 1.5, iva, ano })), 8, 'venta', true) }).van,
+  ['Lo mismo con compra en el año 6 y venta de activos (planta de bebidas)', calcularProyecto({ ...chile,
+      ...totalesActivos([[5e6, 0, 5e6, 0], [35e6, 20, 12.25e6, 0], [16e6, 10, 5.6e6, 0], [8e6, 10, 2.8e6, 6]].map(([val, vida, venta, ano]) =>
+        ({ val: val * 1.5, vida, resid: 0, venta: venta * 1.5, ano })), 8, 'venta', true) }).van,
     calcularProyecto(variar(chile, { inversion: 50 })).van, 1e-6],
   ['Vender en 80 un activo con valor contable 50, impuesto 27%: impuesto por la venta', 8.1,
     calcularProyecto({ ing: [0], cost: [0], dep: [0], inv: 0, valorFinal: 80, libroFinal: 50, kt: 0, ktMeses: null, ktRecup: 1,

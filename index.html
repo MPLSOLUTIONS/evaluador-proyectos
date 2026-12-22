@@ -94,7 +94,7 @@
       <button class="btn-sm" onclick="addActivo()">+ Agregar activo</button>
     </div>
     <div class="card-body">
-      <p class="hint" style="margin:0 0 14px">La inversión, la depreciación y el valor al término se calculan a partir de cada activo.</p>
+      <p class="hint" style="margin:0 0 14px">La inversión, la depreciación y el valor al término se calculan a partir de cada activo. Ingresa todos los montos sin IVA.</p>
       <div id="activos-list"></div>
       <div class="field" style="margin:16px 0 0">
         <span class="lbl">Valor de los activos al terminar el proyecto</span> <button type="button" class="tip" aria-label="Ayuda" data-tip="Valor contable: lo que falta por depreciar en el último año del horizonte. Valor residual: el monto que ingresaste para el final de la vida útil, aunque el proyecto termine antes. Precio de venta: el monto que ingreses para cada activo.">?</button>
@@ -176,10 +176,6 @@
               <span class="lbl" id="kt-lineas-lbl">Costos que se financian</span> <button type="button" class="tip" aria-label="Ayuda" data-tip="Marca los costos que pagas antes de recibir las ventas. Se agregan y editan en Ventas y costos.">?</button>
               <div id="kt-lineas"></div>
             </div>
-            <div class="field">
-              <label for="p-kt-iva">IVA sobre esos costos (%)</label> <button type="button" class="tip" aria-label="Ayuda" data-tip="Si al comprar insumos también debes financiar su IVA, escribe el porcentaje sobre el total de esos costos. Deja 0 si no quieres considerarlo.">?</button>
-              <input type="number" id="p-kt-iva" min="0" max="100" step="any"/>
-            </div>
           </div>
         </div>
         <div>
@@ -253,7 +249,7 @@
     <div class="summary">
       <h3>Resumen de inversión</h3>
       <dl>
-        <div><dt>Inversión total</dt><dd id="activos-inv-total">—</dd><dd><small>Suma de valores de compra, sin IVA</small></dd></div>
+        <div><dt>Inversión total</dt><dd id="activos-inv-total">—</dd><dd><small>Suma de valores de compra</small></dd></div>
         <hr class="rule"/>
         <div><dt id="activos-final-label"></dt><dd id="activos-final-total">—</dd><dd><small>Se suma al flujo del último año</small></dd></div>
         <hr class="rule"/>
@@ -273,7 +269,7 @@
       <button class="btn-sm" onclick="addRow('v')">+ Línea de ingreso</button>
     </div>
     <div class="card-body">
-      <p class="hint" style="margin:0 0 12px">El año 1 es el valor base. Desde el año 2 puedes ingresar un % de variación sobre el año anterior o un valor fijo (botón % / #).</p>
+      <p class="hint" style="margin:0 0 12px">El año 1 es el valor base. Desde el año 2 puedes ingresar un % de variación sobre el año anterior o un valor fijo (botón % / #). Todos los montos van sin IVA.</p>
       <div class="table-scroll">
         <table class="years-table">
           <thead id="v-thead"></thead>
