@@ -10,7 +10,7 @@ const VEREDICTOS = {
   noviable: { corto: 'No viable',   titulo: 'Proyecto no recomendado', pill: 'pill-neg' },
   sindatos: { corto: 'Faltan datos', titulo: 'Faltan datos',           pill: 'pill-gris' },
 };
-const VARIABLES = { ingresos: 'Ingresos', costos: 'Costos operacionales', inversion: 'Inversión inicial', tasa: 'Tasa de descuento' };
+const VARIABLES = { ingresos: 'Ingresos', costos: 'Costos operacionales', inversion: 'Inversión en activos', tasa: 'Tasa de descuento' };
 
 const pillHtml = v => `<span class="pill ${VEREDICTOS[v].pill}">${VEREDICTOS[v].corto}</span>`;
 const conSigno = (n, d = 1) => (n > 0 ? '+' : '') + fmtP(n, d);
@@ -89,7 +89,7 @@ function renderInforme(f) {
     ['Tipo', el('p-tipo').value],
     ['Horizonte', Estado.anos + ' años'],
     ['Montos en', { PESO: 'pesos', CLP: 'millones de pesos', UF: 'UF' }[Estado.moneda]],
-    ['Inversión en activos', fmt(f.inv)],
+    ['Inversión en activos', fmt([f.inv, ...f.invPost].reduce((a, b) => a + b, 0))],
     ['Capital de trabajo inicial', fmt(f.ktIni)],
     ['Financiamiento', f.prestamo ? `Préstamo de ${fmt(f.prestamo)} al ${fmtP(numVal('f-tasa'))}, ${numVal('f-plazo')} años` : 'Capital propio'],
     ['Impuesto a la renta', fmtP(f.tax * 100)],

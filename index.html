@@ -94,13 +94,21 @@
       <button class="btn-sm" onclick="addActivo()">+ Agregar activo</button>
     </div>
     <div class="card-body">
-      <p class="hint" style="margin:0 0 14px">La inversión inicial, la depreciación y el valor residual se calculan a partir de cada activo.</p>
+      <p class="hint" style="margin:0 0 14px">La inversión, la depreciación y el valor al término se calculan a partir de cada activo.</p>
       <div id="activos-list"></div>
       <div class="field" style="margin:16px 0 0">
-        <span class="lbl">Valor de los activos al terminar el proyecto</span> <button type="button" class="tip" aria-label="Ayuda" data-tip="Valor contable: lo que falta por depreciar en el último año del horizonte. Valor residual: el monto que ingresaste para el final de la vida útil, aunque el proyecto termine antes.">?</button>
+        <span class="lbl">Valor de los activos al terminar el proyecto</span> <button type="button" class="tip" aria-label="Ayuda" data-tip="Valor contable: lo que falta por depreciar en el último año del horizonte. Valor residual: el monto que ingresaste para el final de la vida útil, aunque el proyecto termine antes. Precio de venta: el monto que ingreses para cada activo.">?</button>
         <div class="toggle-row" id="final-toggle" role="group" aria-label="Valor de los activos al terminar el proyecto">
           <button data-v="libro" onclick="setValorFinal(this.dataset.v)">Valor contable</button>
-          <button data-v="residual" onclick="setValorFinal(this.dataset.v)">Valor residual ingresado</button>
+          <button data-v="residual" onclick="setValorFinal(this.dataset.v)">Valor residual</button>
+          <button data-v="venta" onclick="setValorFinal(this.dataset.v)">Precio de venta</button>
+        </div>
+      </div>
+      <div class="field hidden" id="venta-imp-box" style="margin:16px 0 0">
+        <span class="lbl">Impuesto por la venta de los activos</span> <button type="button" class="tip" aria-label="Ayuda" data-tip="La diferencia entre lo que recibes por los activos y su valor contable es una ganancia que paga impuesto, o una pérdida que lo rebaja. Algunos ejercicios no lo consideran.">?</button>
+        <div class="toggle-row" id="venta-imp-toggle" role="group" aria-label="Impuesto por la venta de los activos">
+          <button data-v="si" onclick="setVentaImp(this.dataset.v)">Se calcula</button>
+          <button data-v="no" onclick="setVentaImp(this.dataset.v)">No se calcula</button>
         </div>
       </div>
     </div>
@@ -147,6 +155,7 @@
       <div class="toggle-row" id="kt-modo-toggle" role="group" aria-label="Cómo se define el capital de trabajo">
         <button data-v="monto" onclick="setKTModo(this.dataset.v)">Monto fijo</button>
         <button data-v="meses" onclick="setKTModo(this.dataset.v)">Meses de venta</button>
+        <button data-v="costos" onclick="setKTModo(this.dataset.v)">Meses de costo</button>
       </div>
     </div>
     <div class="card-body">
@@ -158,17 +167,33 @@
             <p class="hint">Requerimiento inicial de caja operativa</p>
           </div>
           <div class="field hidden" id="kt-meses-box">
-            <label for="p-kt-meses">Meses de venta</label> <button type="button" class="tip" aria-label="Ayuda" data-tip="El capital de trabajo de cada año equivale a estos meses de venta. Si las ventas crecen, el aumento se invierte al cierre del año anterior.">?</button>
+            <label for="p-kt-meses" id="kt-meses-lbl">Meses de venta</label> <button type="button" class="tip" aria-label="Ayuda" data-tip="El capital de trabajo de cada año equivale a estos meses de venta o de costo. Si crecen, el aumento se invierte al cierre del año anterior.">?</button>
             <input type="number" id="p-kt-meses" min="0" max="12" step="any"/>
-            <p class="hint">Crece junto con las ventas</p>
+            <p class="hint" id="kt-meses-hint">Crece junto con las ventas</p>
+          </div>
+          <div class="hidden" id="kt-costos-box">
+            <div class="field" role="group" aria-labelledby="kt-lineas-lbl">
+              <span class="lbl" id="kt-lineas-lbl">Costos que se financian</span> <button type="button" class="tip" aria-label="Ayuda" data-tip="Marca los costos que pagas antes de recibir las ventas. Se agregan y editan en Ventas y costos.">?</button>
+              <div id="kt-lineas"></div>
+            </div>
+            <div class="field">
+              <label for="p-kt-iva">IVA sobre esos costos (%)</label> <button type="button" class="tip" aria-label="Ayuda" data-tip="Si al comprar insumos también debes financiar su IVA, escribe el porcentaje sobre el total de esos costos. Deja 0 si no quieres considerarlo.">?</button>
+              <input type="number" id="p-kt-iva" min="0" max="100" step="any"/>
+            </div>
           </div>
         </div>
+        <div>
         <div class="field">
           <span class="lbl">Recuperación al final</span> <button type="button" class="tip" aria-label="Ayuda" data-tip="Indica si el capital de trabajo se recupera como ingreso en el último año del horizonte de evaluación.">?</button>
           <div class="toggle-row" id="kt-toggle" role="group" aria-label="Recuperación del capital de trabajo">
             <button data-v="si" onclick="setKTR(this.dataset.v)">Se recupera</button>
             <button data-v="no" onclick="setKTR(this.dataset.v)">No se recupera</button>
           </div>
+        </div>
+        <div class="field field-narrow" id="kt-recup-box">
+          <label for="p-kt-recup">Parte que se recupera (%)</label>
+          <input type="number" id="p-kt-recup" min="0" max="100" step="any"/>
+        </div>
         </div>
       </div>
     </div>
@@ -228,7 +253,7 @@
     <div class="summary">
       <h3>Resumen de inversión</h3>
       <dl>
-        <div><dt>Inversión total</dt><dd id="activos-inv-total">—</dd><dd><small>Suma de valores de compra</small></dd></div>
+        <div><dt>Inversión total</dt><dd id="activos-inv-total">—</dd><dd><small>Suma de valores de compra, sin IVA</small></dd></div>
         <hr class="rule"/>
         <div><dt id="activos-final-label"></dt><dd id="activos-final-total">—</dd><dd><small>Se suma al flujo del último año</small></dd></div>
         <hr class="rule"/>
@@ -341,7 +366,7 @@
           <select id="sens-var" onchange="renderSens()" aria-label="Variable a modificar">
             <option value="ingresos">Ingresos</option>
             <option value="costos">Costos operacionales</option>
-            <option value="inversion">Inversión inicial</option>
+            <option value="inversion">Inversión en activos</option>
             <option value="tasa">Tasa de descuento</option>
           </select>
           <select id="sens-rango" onchange="renderSens()" aria-label="Rango de variación">
@@ -385,7 +410,7 @@
             <tbody>
               <tr><td>Ingresos (%)</td><td><input type="number" class="input" id="esc-pes-ingresos" step="any" oninput="renderEscenarios()" aria-label="Ingresos, escenario pesimista (%)"/></td><td>0</td><td><input type="number" class="input" id="esc-opt-ingresos" step="any" oninput="renderEscenarios()" aria-label="Ingresos, escenario optimista (%)"/></td></tr>
               <tr><td>Costos operacionales (%)</td><td><input type="number" class="input" id="esc-pes-costos" step="any" oninput="renderEscenarios()" aria-label="Costos operacionales, escenario pesimista (%)"/></td><td>0</td><td><input type="number" class="input" id="esc-opt-costos" step="any" oninput="renderEscenarios()" aria-label="Costos operacionales, escenario optimista (%)"/></td></tr>
-              <tr><td>Inversión inicial (%)</td><td><input type="number" class="input" id="esc-pes-inversion" step="any" oninput="renderEscenarios()" aria-label="Inversión inicial, escenario pesimista (%)"/></td><td>0</td><td><input type="number" class="input" id="esc-opt-inversion" step="any" oninput="renderEscenarios()" aria-label="Inversión inicial, escenario optimista (%)"/></td></tr>
+              <tr><td>Inversión en activos (%)</td><td><input type="number" class="input" id="esc-pes-inversion" step="any" oninput="renderEscenarios()" aria-label="Inversión en activos, escenario pesimista (%)"/></td><td>0</td><td><input type="number" class="input" id="esc-opt-inversion" step="any" oninput="renderEscenarios()" aria-label="Inversión en activos, escenario optimista (%)"/></td></tr>
             </tbody>
             <tbody id="esc-res"></tbody>
           </table>

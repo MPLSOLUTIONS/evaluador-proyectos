@@ -19,12 +19,13 @@ Herramienta de evaluación financiera de proyectos de inversión, independiente 
 ## ✨ Funcionalidades
 
 ### 📋 Pestaña 1 — Supuestos
-- Plantillas por rubro, en blanco, o dos **casos con solución publicada** (se carga uno al abrir)
+- Plantillas por rubro, en blanco, o cuatro **casos con solución publicada** (se carga uno al abrir)
 - **Horizonte de evaluación**: 1 a 10 años
 - **Activos**: valor, vida útil y valor residual de cada uno. Los terrenos no se deprecian
-- **Valor de los activos al término**: valor contable (por defecto) o valor residual ingresado
+- **Compras en años intermedios** e **IVA de la inversión**, que se paga al comprar y se recupera al año siguiente
+- **Valor de los activos al término**: valor contable (por defecto), valor residual o precio de venta, con impuesto por la ganancia o pérdida
 - **Financiamiento**: capital propio o con préstamo (sistema francés, cuota fija)
-- **Capital de trabajo**: monto fijo o meses de venta, con recuperación opcional al término
+- **Capital de trabajo**: monto fijo, meses de venta o meses de los costos que elijas, con recuperación total, parcial o nula al término
 - **Tasa de descuento**: manual o WACC
 - Montos en pesos, millones de pesos o UF, con conversión
 
@@ -54,6 +55,8 @@ El VAN, la TIR y el veredicto se ven siempre arriba mientras editas. El proyecto
 
 - [Ejercicio de flujos de fondos, VAN y TIR](https://entrepreneurskin.wordpress.com/wp-content/uploads/2011/04/ejercicio-flujo-de-fondos-van-tir.pdf): terreno, depreciación, capital de trabajo, impuesto, préstamo y WACC
 - [Ross, Westerfield y Jordan, capítulo 11](https://www.slideshare.net/slideshow/project-analysis-and-evaluation-chapter-11/274951433): caso base, sensibilidad y escenario optimista
+- [Universidad de Chile, ejemplos de flujo de caja, ejercicio 1](https://users.dcc.uchile.cl/~anpereir/evaluacion/12EjemplosFlujoDeCaja.pdf): IVA, compra en el año 6, capital de trabajo sobre costos y venta de activos
+- [Universidad de Concepción, ejercicio 20](https://www2.udec.cl/~jfuente/Ejercicios%20Evaluacion%20Proyectos_20041.pdf): recuperación parcial del capital de trabajo
 
 Ábrela después de cambiar algo en `js/calculo.js`: arriba dice si todo coincide.
 
@@ -107,16 +110,18 @@ El evaluador implementa el siguiente modelo:
 EBITDA  = Ingresos − Costos operacionales
 EBIT    = EBITDA − Depreciaciones
 EBT     = EBIT − Intereses del préstamo
+          + (último año) Valor de los activos − Valor contable
 Impuesto = tasa × (EBT − pérdidas acumuladas), nunca menor que 0
 Utilidad neta = EBT − Impuesto
 
-FCO     = Utilidad neta + Depreciaciones
+FCO     = Utilidad neta + Depreciaciones − Ganancia por venta de activos (no es caja)
 FCN     = FCO − Amortización del préstamo
-FCL     = FCN − Aumento del capital de trabajo
+FCL     = FCN − Compras de activos del año − IVA de esas compras + IVA pagado el año anterior
+          − Aumento del capital de trabajo
           + (último año) Valor de los activos + Recuperación del capital de trabajo
                          − Saldo pendiente del préstamo
 
-Año 0   = Préstamo recibido − Inversión − Capital de trabajo
+Año 0   = Préstamo recibido − Inversión − IVA de la inversión − Capital de trabajo
 
 VAN     = Σ FCL_t / (1+r)^t   [desde Año 0]
 TIR     = r tal que VAN = 0   [bisección numérica]
@@ -128,7 +133,8 @@ Criterios que conviene conocer:
 
 - **Con préstamo, el flujo es el del inversionista** y se descuenta al costo del patrimonio (Ke). El WACC se usa solo con capital propio: usarlo sobre un flujo que ya descuenta la deuda contaría su beneficio dos veces.
 - **Las pérdidas se guardan** para rebajar el impuesto de años siguientes del mismo proyecto.
-- **No se calcula impuesto por la venta de los activos** al término.
+- **La venta de los activos al término paga impuesto** sobre la diferencia con su valor contable, o lo rebaja si se venden a pérdida. Con «Valor contable» no hay diferencia. Se puede desactivar, porque algunos ejercicios no lo consideran.
+- **Un activo comprado en un año intermedio** se paga ese año y se deprecia desde el siguiente. Si la compra es en el último año o después, no se considera.
 
 ---
 

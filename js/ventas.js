@@ -12,9 +12,9 @@ const TABLAS = {
 const filas = prefix => Estado[TABLAS[prefix].rows];
 const etiquetasAnos = () => Array.from({ length: Estado.anos }, (_, i) => 'Año ' + (i + 1));
 
-/* fijos: { 5: 658860 } deja el año 5 como valor fijo en vez de % */
-function newRow(nm, base, pct, fijos = {}) {
-  const r = { nm, base, pcts: [null, ...Array(9).fill(pct)], vals: Array(10).fill(base), modo: ['val', ...Array(9).fill('pct')] };
+/* fijos: { 5: 658860 } deja el año 5 como valor fijo en vez de %. kt: si el costo entra en el capital de trabajo */
+function newRow(nm, base, pct, fijos = {}, kt = true) {
+  const r = { nm, base, kt, pcts: [null, ...Array(9).fill(pct)], vals: Array(10).fill(base), modo: ['val', ...Array(9).fill('pct')] };
   Object.entries(fijos).forEach(([ano, v]) => { r.modo[ano - 1] = 'val'; r.vals[ano - 1] = v; });
   return r;
 }
