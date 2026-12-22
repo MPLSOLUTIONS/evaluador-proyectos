@@ -13,31 +13,35 @@
 
 <div class="topbar">
   <div class="topbar-inner">
-    <a class="brand" href="../index.html">MPL Solutions<span>Herramientas</span></a>
-    <a class="back-btn" href="../index.html">← Volver al portal</a>
+    <span class="brand">MPL Solutions<span>Herramientas</span></span>
+    <a class="back-btn" href="validacion.html">Comprobación de fórmulas</a>
   </div>
 </div>
 
 <div class="page-head">
   <div>
     <h1>Evaluador de proyectos de inversión</h1>
-    <p>VAN, TIR, payback y sensibilidad a partir de tus supuestos de inversión, ventas y costos.</p>
+    <p>VAN, TIR, payback y sensibilidad a partir de tus supuestos de inversión, ventas y costos. Tus cambios se guardan solos en este navegador.</p>
   </div>
   <div class="currency">
-    <span>Moneda</span>
-    <div class="toggle-row" id="moneda-toggle">
-      <button class="active" onclick="setMoneda('CLP', this)">CLP (millones)</button>
-      <button onclick="setMoneda('UF', this)">UF (miles)</button>
+    <span>Montos en</span>
+    <div class="toggle-row" id="moneda-toggle" role="group" aria-label="Unidad de los montos">
+      <button data-v="PESO" onclick="setMoneda(this.dataset.v)">Pesos</button>
+      <button data-v="CLP" onclick="setMoneda(this.dataset.v)">Millones de pesos</button>
+      <button data-v="UF" onclick="setMoneda(this.dataset.v)">UF</button>
     </div>
   </div>
 </div>
 
 <nav class="tabs-nav">
   <div class="tabs-nav-inner">
+    <div class="tabs">
     <button class="tab-btn active" onclick="goTab(0)">Supuestos</button>
     <button class="tab-btn" onclick="goTab(1)">Ventas y costos</button>
     <button class="tab-btn" onclick="goTab(2)">Flujo de caja</button>
     <button class="tab-btn" onclick="goTab(3)">Resultados</button>
+    </div>
+    <div class="live" id="live"></div>
   </div>
 </nav>
 
@@ -58,11 +62,11 @@
     <div class="card-body">
       <div class="card-grid">
         <div class="field">
-          <label>Nombre <span class="tip" tabindex="0" data-tip="Nombre descriptivo para identificar este proyecto en tus reportes. No afecta los cálculos.">?</span></label>
+          <label for="p-nombre">Nombre</label> <button type="button" class="tip" aria-label="Ayuda" data-tip="Nombre descriptivo para identificar este proyecto en tus reportes. No afecta los cálculos.">?</button>
           <input type="text" id="p-nombre" placeholder="Ej: Ampliación de planta"/>
         </div>
         <div class="field">
-          <label>Tipo <span class="tip" tabindex="0" data-tip="Clasificación referencial del proyecto. No afecta los cálculos.">?</span></label>
+          <label for="p-tipo">Tipo</label> <button type="button" class="tip" aria-label="Ayuda" data-tip="Clasificación referencial del proyecto. No afecta los cálculos.">?</button>
           <select id="p-tipo">
             <option>Nuevo negocio</option>
             <option>Expansión de capacidad</option>
@@ -74,7 +78,7 @@
           </select>
         </div>
         <div class="field">
-          <label>Horizonte de evaluación <span class="tip" tabindex="0" data-tip="Cantidad de años que se proyectará el flujo de caja. Debe cubrir el periodo relevante del proyecto (1 a 10 años).">?</span></label>
+          <label for="p-anos">Horizonte de evaluación</label> <button type="button" class="tip" aria-label="Ayuda" data-tip="Cantidad de años que se proyectará el flujo de caja. Debe cubrir el periodo relevante del proyecto (1 a 10 años).">?</button>
           <div class="range-row">
             <input type="range" id="p-anos" min="1" max="10" value="5" oninput="onAnosChange()"/>
             <output id="p-anos-label">5 años</output>
@@ -92,15 +96,22 @@
     <div class="card-body">
       <p class="hint" style="margin:0 0 14px">La inversión inicial, la depreciación y el valor residual se calculan a partir de cada activo.</p>
       <div id="activos-list"></div>
+      <div class="field" style="margin:16px 0 0">
+        <span class="lbl">Valor de los activos al terminar el proyecto</span> <button type="button" class="tip" aria-label="Ayuda" data-tip="Valor contable: lo que falta por depreciar en el último año del horizonte. Valor residual: el monto que ingresaste para el final de la vida útil, aunque el proyecto termine antes.">?</button>
+        <div class="toggle-row" id="final-toggle" role="group" aria-label="Valor de los activos al terminar el proyecto">
+          <button data-v="libro" onclick="setValorFinal(this.dataset.v)">Valor contable</button>
+          <button data-v="residual" onclick="setValorFinal(this.dataset.v)">Valor residual ingresado</button>
+        </div>
+      </div>
     </div>
   </div>
 
   <div class="card">
     <div class="card-header">
       <h2>Financiamiento</h2>
-      <div class="toggle-row" id="financ-toggle">
-        <button class="active" onclick="setFinanc('propio', this)">Capital propio</button>
-        <button onclick="setFinanc('mixto', this)">Con préstamo</button>
+      <div class="toggle-row" id="financ-toggle" role="group" aria-label="Financiamiento">
+        <button class="active" data-v="propio" onclick="setFinanc(this.dataset.v)">Capital propio</button>
+        <button data-v="mixto" onclick="setFinanc(this.dataset.v)">Con préstamo</button>
       </div>
     </div>
     <div class="card-body">
@@ -110,15 +121,15 @@
       <div id="financ-mixto-box" class="hidden">
         <div class="field-row-3">
           <div class="field">
-            <label>Monto del préstamo <span class="munit">MM$</span> <span class="tip" tabindex="0" data-tip="Monto de deuda que financia parte de la inversión inicial. Reduce el capital propio aportado en el Año 0.">?</span></label>
+            <label for="f-monto">Monto del préstamo <span class="munit">MM$</span></label> <button type="button" class="tip" aria-label="Ayuda" data-tip="Monto de deuda que financia parte de la inversión inicial. Reduce el capital propio aportado en el Año 0.">?</button>
             <input type="number" id="f-monto" value="0" min="0" step="0.1" oninput="calcFinanc()"/>
           </div>
           <div class="field">
-            <label>Tasa anual (%) <span class="tip" tabindex="0" data-tip="Tasa de interés anual del crédito. Se usa para calcular la cuota fija y el interés deducible de impuestos.">?</span></label>
+            <label for="f-tasa">Tasa anual (%)</label> <button type="button" class="tip" aria-label="Ayuda" data-tip="Tasa de interés anual del crédito. Se usa para calcular la cuota fija y el interés deducible de impuestos.">?</button>
             <input type="number" id="f-tasa" value="6.5" min="0" step="0.1" oninput="calcFinanc()"/>
           </div>
           <div class="field">
-            <label>Plazo (años) <span class="tip" tabindex="0" data-tip="Número de años en que se paga el préstamo mediante cuotas anuales fijas (sistema francés).">?</span></label>
+            <label for="f-plazo">Plazo (años)</label> <button type="button" class="tip" aria-label="Ayuda" data-tip="Número de años en que se paga el préstamo mediante cuotas anuales fijas (sistema francés).">?</button>
             <input type="number" id="f-plazo" value="5" min="1" max="20" oninput="calcFinanc()"/>
           </div>
         </div>
@@ -131,19 +142,32 @@
   </div>
 
   <div class="card">
-    <div class="card-header"><h2>Capital de trabajo</h2></div>
+    <div class="card-header">
+      <h2>Capital de trabajo</h2>
+      <div class="toggle-row" id="kt-modo-toggle" role="group" aria-label="Cómo se define el capital de trabajo">
+        <button data-v="monto" onclick="setKTModo(this.dataset.v)">Monto fijo</button>
+        <button data-v="meses" onclick="setKTModo(this.dataset.v)">Meses de venta</button>
+      </div>
+    </div>
     <div class="card-body">
       <div class="field-row">
-        <div class="field">
-          <label>Monto <span class="munit">MM$</span> <span class="tip" tabindex="0" data-tip="Caja necesaria para operar (existencias, cuentas por cobrar, etc.) antes de generar ingresos. Se invierte en el Año 0.">?</span></label>
-          <input type="number" id="p-kt" value="0" min="0" step="0.1"/>
-          <p class="hint">Requerimiento inicial de caja operativa</p>
+        <div>
+          <div class="field" id="kt-monto-box">
+            <label for="p-kt">Monto <span class="munit"></span></label> <button type="button" class="tip" aria-label="Ayuda" data-tip="Caja necesaria para operar (existencias, cuentas por cobrar, etc.) antes de generar ingresos. Se invierte en el Año 0.">?</button>
+            <input type="number" id="p-kt" min="0" step="any"/>
+            <p class="hint">Requerimiento inicial de caja operativa</p>
+          </div>
+          <div class="field hidden" id="kt-meses-box">
+            <label for="p-kt-meses">Meses de venta</label> <button type="button" class="tip" aria-label="Ayuda" data-tip="El capital de trabajo de cada año equivale a estos meses de venta. Si las ventas crecen, el aumento se invierte al cierre del año anterior.">?</button>
+            <input type="number" id="p-kt-meses" min="0" max="12" step="any"/>
+            <p class="hint">Crece junto con las ventas</p>
+          </div>
         </div>
         <div class="field">
-          <label>Recuperación al final <span class="tip" tabindex="0" data-tip="Indica si el capital de trabajo se recupera como ingreso en el último año del horizonte de evaluación.">?</span></label>
-          <div class="toggle-row" id="kt-toggle">
-            <button class="active" onclick="setKTR('si', this)">Se recupera</button>
-            <button onclick="setKTR('no', this)">No se recupera</button>
+          <span class="lbl">Recuperación al final</span> <button type="button" class="tip" aria-label="Ayuda" data-tip="Indica si el capital de trabajo se recupera como ingreso en el último año del horizonte de evaluación.">?</button>
+          <div class="toggle-row" id="kt-toggle" role="group" aria-label="Recuperación del capital de trabajo">
+            <button data-v="si" onclick="setKTR(this.dataset.v)">Se recupera</button>
+            <button data-v="no" onclick="setKTR(this.dataset.v)">No se recupera</button>
           </div>
         </div>
       </div>
@@ -153,41 +177,42 @@
   <div class="card">
     <div class="card-header">
       <h2>Tasa de descuento e impuestos</h2>
-      <div class="toggle-row" id="tasa-toggle">
-        <button class="active" onclick="setTasaM('manual', this)">Manual</button>
-        <button onclick="setTasaM('wacc', this)">Calcular WACC</button>
+      <div class="toggle-row" id="tasa-toggle" role="group" aria-label="Tasa de descuento">
+        <button class="active" data-v="manual" onclick="setTasaM(this.dataset.v)">Manual</button>
+        <button data-v="wacc" onclick="setTasaM(this.dataset.v)">Calcular WACC</button>
       </div>
     </div>
     <div class="card-body">
       <div id="tasa-manual-box">
         <div class="field field-narrow">
-          <label>Tasa de descuento (%) <span class="tip" tabindex="0" data-tip="Tasa usada para descontar los flujos futuros y calcular el VAN. Refleja el costo de oportunidad del capital.">?</span></label>
+          <label for="p-tasa">Tasa de descuento (%)</label> <button type="button" class="tip" aria-label="Ayuda" data-tip="Tasa usada para descontar los flujos futuros y calcular el VAN. Refleja el costo de oportunidad del capital.">?</button>
           <input type="number" id="p-tasa" value="12" min="0" step="0.1"/>
         </div>
       </div>
       <div id="tasa-wacc-box" class="hidden">
         <div class="wacc-box">
           <div class="field-row">
-            <div class="field"><label>% Deuda <span class="tip" tabindex="0" data-tip="Proporción de la inversión financiada con deuda, usada para ponderar el costo de capital (WACC).">?</span></label><input type="number" id="w-dpct" value="40" min="0" max="100" oninput="calcWACC()"/></div>
-            <div class="field"><label>Costo deuda (%) <span class="tip" tabindex="0" data-tip="Tasa de interés de la deuda. Se ajusta por el escudo tributario en el cálculo del WACC.">?</span></label><input type="number" id="w-dcost" value="6.5" min="0" step="0.1" oninput="calcWACC()"/></div>
+            <div class="field"><label for="w-dpct">% Deuda</label> <button type="button" class="tip" aria-label="Ayuda" data-tip="Proporción de la inversión financiada con deuda, usada para ponderar el costo de capital (WACC).">?</button><input type="number" id="w-dpct" value="40" min="0" max="100" oninput="calcWACC()"/></div>
+            <div class="field"><label for="w-dcost">Costo deuda (%)</label> <button type="button" class="tip" aria-label="Ayuda" data-tip="Tasa de interés de la deuda. Se ajusta por el escudo tributario en el cálculo del WACC.">?</button><input type="number" id="w-dcost" value="6.5" min="0" step="0.1" oninput="calcWACC()"/></div>
           </div>
           <div class="field-row">
-            <div class="field"><label>% Patrimonio <span class="tip" tabindex="0" data-tip="Proporción de la inversión financiada con capital propio (patrimonio).">?</span></label><input type="number" id="w-ppct" value="60" min="0" max="100" oninput="calcWACC()"/></div>
-            <div class="field"><label>Costo patrimonio (%) <span class="tip" tabindex="0" data-tip="Rentabilidad exigida por los accionistas: el costo de oportunidad del capital propio.">?</span></label><input type="number" id="w-pcost" value="15" min="0" step="0.1" oninput="calcWACC()"/></div>
+            <div class="field"><label for="w-ppct">% Patrimonio</label> <button type="button" class="tip" aria-label="Ayuda" data-tip="Lo que no se financia con deuda. Se calcula solo: 100 menos el % de deuda.">?</button><input type="number" id="w-ppct" readonly/></div>
+            <div class="field"><label for="w-pcost">Costo patrimonio (%)</label> <button type="button" class="tip" aria-label="Ayuda" data-tip="Rentabilidad exigida por los accionistas: el costo de oportunidad del capital propio.">?</button><input type="number" id="w-pcost" value="15" min="0" step="0.1" oninput="calcWACC()"/></div>
           </div>
           <div class="field field-narrow">
-            <label>Tasa de impuesto en el WACC (%) <span class="tip" tabindex="0" data-tip="Tasa de impuesto usada para calcular el escudo tributario de la deuda dentro del WACC.">?</span></label>
+            <label for="w-tax">Tasa de impuesto en el WACC (%)</label> <button type="button" class="tip" aria-label="Ayuda" data-tip="Tasa de impuesto usada para calcular el escudo tributario de la deuda dentro del WACC.">?</button>
             <input type="number" id="w-tax" value="27" min="0" oninput="calcWACC()"/>
           </div>
           <div class="wacc-result">
             <span>WACC calculado</span>
             <span class="wacc-val" id="wacc-val">—</span>
           </div>
+          <p class="hint" id="wacc-nota"></p>
         </div>
       </div>
       <hr class="section-sep"/>
       <div class="field field-narrow" style="margin-bottom:0">
-        <label>Impuesto a la renta (%) <span class="tip" tabindex="0" data-tip="Tasa de impuesto corporativo aplicada sobre la utilidad antes de impuesto (EBT) en el flujo de caja.">?</span></label>
+        <label for="p-impuesto">Impuesto a la renta (%)</label> <button type="button" class="tip" aria-label="Ayuda" data-tip="Tasa de impuesto corporativo aplicada sobre la utilidad antes de impuesto (EBT) en el flujo de caja.">?</button>
         <input type="number" id="p-impuesto" value="27" min="0" step="0.1"/>
         <p class="hint">Se aplica sobre el resultado antes de impuesto (EBT)</p>
       </div>
@@ -205,7 +230,7 @@
       <dl>
         <div><dt>Inversión total</dt><dd id="activos-inv-total">—</dd><dd><small>Suma de valores de compra</small></dd></div>
         <hr class="rule"/>
-        <div><dt>Valor residual total</dt><dd id="activos-resid-total">—</dd><dd><small>Se recupera al fin del proyecto</small></dd></div>
+        <div><dt id="activos-final-label"></dt><dd id="activos-final-total">—</dd><dd><small>Se suma al flujo del último año</small></dd></div>
         <hr class="rule"/>
         <div><dt>Depreciación año 1</dt><dd id="activos-dep-total">—</dd><dd><small>Varía según la vida útil de cada activo</small></dd></div>
       </dl>
@@ -220,7 +245,7 @@
   <div class="card">
     <div class="card-header">
       <h2>Ingresos</h2>
-      <button class="btn-sm" onclick="addVentaRow()">+ Línea de ingreso</button>
+      <button class="btn-sm" onclick="addRow('v')">+ Línea de ingreso</button>
     </div>
     <div class="card-body">
       <p class="hint" style="margin:0 0 12px">El año 1 es el valor base. Desde el año 2 puedes ingresar un % de variación sobre el año anterior o un valor fijo (botón % / #).</p>
@@ -238,7 +263,7 @@
   <div class="card">
     <div class="card-header">
       <h2>Costos operacionales</h2>
-      <button class="btn-sm" onclick="addCostoRow()">+ Línea de costo</button>
+      <button class="btn-sm" onclick="addRow('c')">+ Línea de costo</button>
     </div>
     <div class="card-body">
       <div class="table-scroll">
@@ -254,7 +279,7 @@
 
   <div class="nav-btn-row" style="justify-content:space-between">
     <button class="btn-sm" onclick="goTab(0)">← Supuestos</button>
-    <button class="btn-primary" onclick="buildFCF(); goTab(2)">Continuar: flujo de caja →</button>
+    <button class="btn-primary" onclick="goTab(2)">Continuar: flujo de caja →</button>
   </div>
 </div>
 
@@ -263,7 +288,7 @@
 
   <div class="card">
     <div class="card-header">
-      <h2>Estado de resultados y flujo de caja <span class="tip" tabindex="0" data-tip="Detalle año a año desde el resultado operacional (EBITDA, EBIT, EBT) hasta el Flujo de Caja Libre (FCL), incluyendo inversión, financiamiento y recuperaciones en Año 0 y año final.">?</span></h2>
+      <h2>Estado de resultados y flujo de caja <button type="button" class="tip" aria-label="Ayuda" data-tip="Detalle año a año desde el resultado operacional (EBITDA, EBIT, EBT) hasta el Flujo de Caja Libre (FCL), incluyendo inversión, financiamiento y recuperaciones en Año 0 y año final.">?</button></h2>
     </div>
     <div class="card-body">
       <div class="table-scroll">
@@ -274,7 +299,7 @@
 
   <div class="card">
     <div class="card-header">
-      <h2>EBITDA, flujo neto y FCL acumulado <span class="tip" tabindex="0" data-tip="EBITDA: rentabilidad operativa anual. Flujo de Caja Neto: caja generada tras impuestos y deuda. FCL Acumulado: suma progresiva del Flujo de Caja Libre desde el Año 0; cuando cruza sobre cero marca el punto de recuperación (payback).">?</span></h2>
+      <h2>EBITDA, flujo neto y FCL acumulado <button type="button" class="tip" aria-label="Ayuda" data-tip="EBITDA: rentabilidad operativa anual. Flujo de Caja Neto: caja generada tras impuestos y deuda. FCL Acumulado: suma progresiva del Flujo de Caja Libre desde el Año 0; cuando cruza sobre cero marca el punto de recuperación (payback).">?</button></h2>
     </div>
     <div class="card-body">
       <div class="chart-wrap"><canvas id="chart-fcf"></canvas></div>
@@ -283,28 +308,21 @@
 
   <div class="nav-btn-row" style="justify-content:space-between">
     <button class="btn-sm" onclick="goTab(1)">← Ventas y costos</button>
-    <button class="btn-primary" onclick="buildResults(); goTab(3)">Ver resultados →</button>
+    <button class="btn-primary" onclick="goTab(3)">Ver resultados →</button>
   </div>
 </div>
 
 <!-- ═══════════ TAB 4: RESULTADOS ═══════════ -->
 <div class="tab-panel" id="tab-3">
 
-  <div id="res-placeholder" class="card">
-    <div class="card-body" style="text-align:center;padding:48px 20px">
-      <p class="hint" style="margin:0 0 16px;font-size:14px">Completa los supuestos para generar el análisis.</p>
-      <button class="btn-primary" onclick="buildFCF(); buildResults()">Calcular</button>
-    </div>
-  </div>
-
-  <div id="res-content" class="hidden">
+  <div id="informe"></div>
 
     <div class="viability" id="viability-bar">
       <div class="v-text">
-        <h3><span id="v-titulo">—</span> <span class="tip" tabindex="0" data-tip="Viable: VAN > 0 y TIR > tasa exigida. Revisar: VAN negativo pero dentro de un 15% de la inversión inicial. No viable: fuera de ambos criterios.">?</span></h3>
+        <h3><span id="v-titulo">—</span> <button type="button" class="tip" aria-label="Ayuda" data-tip="Viable: VAN mayor que cero. Revisar: VAN negativo, pero menor al 15% de la inversión inicial. No viable: VAN negativo por más que eso.">?</button></h3>
         <p id="v-desc">—</p>
       </div>
-      <span class="v-badge badge-viable" id="v-badge">—</span>
+      <span class="v-badge pill" id="v-badge">—</span>
     </div>
 
     <div class="metrics-section">
@@ -318,7 +336,7 @@
 
     <div class="card">
       <div class="card-header">
-        <h2>Análisis de sensibilidad <span class="tip" tabindex="0" data-tip="Prueba cuánto cambian el VAN, la TIR y el Payback si una variable clave se mueve ±X%, manteniendo todo lo demás constante (análisis univariante). Sirve para identificar qué supuestos son más riesgosos para la viabilidad del proyecto.">?</span></h2>
+        <h2>Análisis de sensibilidad <button type="button" class="tip" aria-label="Ayuda" data-tip="Prueba cuánto cambian el VAN, la TIR y el Payback si una variable clave se mueve ±X%, manteniendo todo lo demás constante (análisis univariante). Sirve para identificar qué supuestos son más riesgosos para la viabilidad del proyecto.">?</button></h2>
         <div class="sens-controls">
           <select id="sens-var" onchange="renderSens()" aria-label="Variable a modificar">
             <option value="ingresos">Ingresos</option>
@@ -340,10 +358,10 @@
             <thead>
               <tr>
                 <th>Variación</th>
-                <th>VAN <span class="tip" tabindex="0" data-tip="Valor Actual Neto bajo este escenario. La barra visualiza su magnitud relativa a los demás escenarios.">?</span></th>
-                <th>Δ VAN vs base <span class="tip" tabindex="0" data-tip="Variación porcentual del VAN de este escenario respecto al caso base (0%). Mide la sensibilidad (elasticidad) del VAN ante esta variable.">?</span></th>
-                <th>TIR <span class="tip" tabindex="0" data-tip="La TIR depende solo de los flujos de caja, no de la tasa de descuento: por eso no cambia al variar 'Tasa de descuento'.">?</span></th>
-                <th>Payback <span class="tip" tabindex="0" data-tip="Años para recuperar la inversión sin descontar los flujos. No varía al cambiar la tasa de descuento.">?</span></th>
+                <th>VAN <button type="button" class="tip" aria-label="Ayuda" data-tip="Valor Actual Neto bajo este escenario. La barra visualiza su magnitud relativa a los demás escenarios.">?</button></th>
+                <th>Δ VAN vs base <button type="button" class="tip" aria-label="Ayuda" data-tip="Variación porcentual del VAN de este escenario respecto al caso base (0%). Mide la sensibilidad (elasticidad) del VAN ante esta variable.">?</button></th>
+                <th>TIR <button type="button" class="tip" aria-label="Ayuda" data-tip="La TIR depende solo de los flujos de caja, no de la tasa de descuento: por eso no cambia al variar 'Tasa de descuento'.">?</button></th>
+                <th>Payback <button type="button" class="tip" aria-label="Ayuda" data-tip="Años para recuperar la inversión sin descontar los flujos. No varía al cambiar la tasa de descuento.">?</button></th>
                 <th>Viabilidad</th>
               </tr>
             </thead>
@@ -351,19 +369,42 @@
           </table>
         </div>
         <p class="hint" id="sens-note" style="margin-top:10px"></p>
+        <h3 class="sub-h">Qué variable mueve más el VAN</h3>
+        <div class="chart-wrap"><canvas id="chart-tornado"></canvas></div>
       </div>
     </div>
 
-  </div>
+    <div class="card">
+      <div class="card-header">
+        <h2>Escenarios <button type="button" class="tip" aria-label="Ayuda" data-tip="Combina varios cambios a la vez. Cada porcentaje se aplica a todos los años sobre los supuestos actuales.">?</button></h2>
+      </div>
+      <div class="card-body">
+        <div class="table-scroll">
+          <table class="sens-table esc-table">
+            <thead><tr><th>Variación</th><th>Pesimista</th><th>Base</th><th>Optimista</th></tr></thead>
+            <tbody>
+              <tr><td>Ingresos (%)</td><td><input type="number" class="input" id="esc-pes-ingresos" step="any" oninput="renderEscenarios()" aria-label="Ingresos, escenario pesimista (%)"/></td><td>0</td><td><input type="number" class="input" id="esc-opt-ingresos" step="any" oninput="renderEscenarios()" aria-label="Ingresos, escenario optimista (%)"/></td></tr>
+              <tr><td>Costos operacionales (%)</td><td><input type="number" class="input" id="esc-pes-costos" step="any" oninput="renderEscenarios()" aria-label="Costos operacionales, escenario pesimista (%)"/></td><td>0</td><td><input type="number" class="input" id="esc-opt-costos" step="any" oninput="renderEscenarios()" aria-label="Costos operacionales, escenario optimista (%)"/></td></tr>
+              <tr><td>Inversión inicial (%)</td><td><input type="number" class="input" id="esc-pes-inversion" step="any" oninput="renderEscenarios()" aria-label="Inversión inicial, escenario pesimista (%)"/></td><td>0</td><td><input type="number" class="input" id="esc-opt-inversion" step="any" oninput="renderEscenarios()" aria-label="Inversión inicial, escenario optimista (%)"/></td></tr>
+            </tbody>
+            <tbody id="esc-res"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
 
-  <div style="margin-top:12px">
+  <div class="nav-btn-row" style="justify-content:space-between">
     <button class="btn-sm" onclick="goTab(2)">← Flujo de caja</button>
+    <button class="btn-primary" onclick="print()">Imprimir o guardar en PDF</button>
   </div>
 </div>
 
 </div><!-- /main -->
 
+<div id="tip-box" role="tooltip"></div>
+
 <!-- JS: orden importante -->
+<script src="js/calculo.js"></script>
 <script src="js/estado.js"></script>
 <script src="js/parametros.js"></script>
 <script src="js/ventas.js"></script>
@@ -371,39 +412,15 @@
 <script src="js/resultados.js"></script>
 <script src="js/plantillas.js"></script>
 <script>
-  const _tabInit = { 0: false, 1: false, 2: false, 3: false };
-
-  function goTab(n) {
-    document.querySelectorAll('.tab-panel').forEach((p, i) => p.classList.toggle('active', i === n));
-    document.querySelectorAll('.tab-btn').forEach((b, i) => b.classList.toggle('active', i === n));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-
-    // Tab 1: inicializar tablas la primera vez
-    if (n === 1 && !_tabInit[1]) {
-      _tabInit[1] = true;
-      renderVentas();
-      renderCostos();
-      return;
-    }
-    // Tab 1: refrescar gráficos si ya fue inicializada (canvas oculto)
-    if (n === 1 && _tabInit[1]) {
-      updateChartVentas(getColTotals(Estado.ventaRows));
-      updateChartCostos(getColTotals(Estado.costoRows));
-      return;
-    }
-    // Tab 2: siempre recalcular FCF al entrar
-    if (n === 2) {
-      buildFCF();
-      return;
-    }
-    // Tab 3: buildResults() es llamado externamente por el botón
-    // goTab solo cambia la pestaña, no llama buildResults()
-  }
-
-  document.addEventListener('DOMContentLoaded', function () {
-    initPlantillas();
-    _tabInit[0] = true;
-  });
+  initTips();
+  initPlantillas();
+  // Cualquier cambio recalcula el resumen y guarda el proyecto
+  document.addEventListener('input', actualizar);
+  document.addEventListener('click', actualizar);
+  window.addEventListener('beforeprint', () => { if (tabActiva() !== 3) goTab(3); });
+  // Al final: si Chart.js no carga (sin internet), lo anterior ya funciona
+  Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
+  Chart.defaults.animation = false; // así el gráfico alcanza a salir en la impresión
 </script>
 </body>
 </html>

@@ -4,237 +4,121 @@
    Año 2+ = % de aumento o valor absoluto (toggle)
 ═══════════════════════════════════════ */
 
-let chartVentas = null;
-let chartCostos = null;
+/* v = ventas, c = costos: misma tabla, distintos datos */
+const TABLAS = {
+  v: { rows: 'ventaRows', nuevo: 'Nuevo ingreso', label: 'Ingresos', canvas: 'chart-ventas', color: 'rgba(26,115,184,0.85)', chart: null },
+  c: { rows: 'costoRows', nuevo: 'Nuevo costo',   label: 'Costos',   canvas: 'chart-costos', color: 'rgba(106,114,128,0.7)',  chart: null },
+};
+const filas = prefix => Estado[TABLAS[prefix].rows];
+const etiquetasAnos = () => Array.from({ length: Estado.anos }, (_, i) => 'Año ' + (i + 1));
 
-/* ── Calcular valores reales desde base + porcentajes ── */
-function calcValsFromPcts(r) {
-  const computed = Array(10).fill(0);
-  computed[0] = r.base || 0;
-  for (let i = 1; i < 10; i++) {
-    if (r.modo[i] === 'pct') {
-      computed[i] = computed[i - 1] * (1 + (r.pcts[i] || 0) / 100);
-    } else {
-      computed[i] = r.vals[i] || 0;
-    }
-  }
-  return computed;
-}
-
-/* ── Cabecera ── */
-function buildYearsHeader(theadId) {
-  const thead = document.getElementById(theadId);
-  const col0 = `<th class="col-base">Año 1<small>Valor base</small></th>`;
-  const cols = Array.from({ length: Estado.anos - 1 }, (_, i) =>
-    `<th>Año ${i + 2}<small>% o valor</small></th>`
-  ).join('');
-  thead.innerHTML = `<tr>
-    <th>Concepto</th>
-    ${Estado.anos >= 1 ? col0 : ''}${cols}
-    <th>Total</th><th></th>
-  </tr>`;
+/* fijos: { 5: 658860 } deja el año 5 como valor fijo en vez de % */
+function newRow(nm, base, pct, fijos = {}) {
+  const r = { nm, base, pcts: [null, ...Array(9).fill(pct)], vals: Array(10).fill(base), modo: ['val', ...Array(9).fill('pct')] };
+  Object.entries(fijos).forEach(([ano, v]) => { r.modo[ano - 1] = 'val'; r.vals[ano - 1] = v; });
+  return r;
 }
 
 /* ── Fila editable ── */
 function makeRow(prefix, ri) {
-  const rows = prefix === 'v' ? Estado.ventaRows : Estado.costoRows;
-  const r = rows[ri];
+  const r = filas(prefix)[ri];
   const computed = calcValsFromPcts(r);
-
-  const nameTd = `<td><input type="text" class="row-name" value="${r.nm}" aria-label="Concepto"
-    oninput="updateRowName('${prefix}',${ri},this.value)"/></td>`;
-
-  const year1Td = Estado.anos >= 1 ? `<td class="col-base">
-    <input type="number" value="${(r.base||0).toFixed(2)}" min="0" step="0.1"
-      oninput="updateBase('${prefix}',${ri},+this.value)"/>
-    </td>` : '';
 
   let yearsTd = '';
   for (let i = 1; i < Estado.anos; i++) {
     const esPct = r.modo[i] === 'pct';
-    const inputVal = esPct ? (r.pcts[i] || 5) : (computed[i] || 0);
-    yearsTd += `<td id="${prefix}-cell-${ri}-${i}">
+    yearsTd += `<td>
       <div class="cell-edit">
-        <input type="number" id="${prefix}-inp-${ri}-${i}"
-          class="${esPct ? 'is-pct' : ''}"
-          value="${Number(inputVal).toFixed(esPct?1:2)}"
-          step="0.1" min="${esPct?-100:0}"
+        <input type="number" class="${esPct ? 'is-pct' : ''}" aria-label="Año ${i + 1}, ${esPct ? '% de variación' : 'valor'}"
+          value="${esPct ? +(r.pcts[i] ?? 0).toFixed(2) : +computed[i].toFixed(2)}"
+          step="any" min="${esPct ? -100 : 0}"
           oninput="updateYearVal('${prefix}',${ri},${i},+this.value)"/>
         <button class="mode-btn ${esPct ? 'is-pct' : ''}" onclick="toggleModo('${prefix}',${ri},${i})"
-          title="Cambiar entre % y valor">${esPct?'%':'#'}</button>
+          title="Cambiar entre % y valor" aria-label="Año ${i + 1}: cambiar entre % y valor">${esPct ? '%' : '#'}</button>
       </div>
-      <div class="cell-calc" id="${prefix}-calc-${ri}-${i}">= ${fmt(computed[i])}</div>
+      <div class="cell-calc" id="${prefix}-calc-${ri}-${i}"></div>
     </td>`;
   }
 
-  const totalTd = `<td class="row-total" id="${prefix}-rt-${ri}">—</td>`;
-  const deleteTd = `<td><button class="btn-sm btn-danger" onclick="removeRow('${prefix}',${ri})" aria-label="Quitar línea">✕</button></td>`;
-
   const tr = document.createElement('tr');
-  tr.innerHTML = nameTd + year1Td + yearsTd + totalTd + deleteTd;
+  tr.innerHTML = `
+    <td><input type="text" class="row-name" value="${esc(r.nm)}" aria-label="Concepto"
+      oninput="filas('${prefix}')[${ri}].nm=this.value"/></td>
+    <td class="col-base"><input type="number" value="${+(r.base || 0).toFixed(2)}" min="0" step="any" aria-label="Año 1, valor base"
+      oninput="updateBase('${prefix}',${ri},+this.value)"/></td>
+    ${yearsTd}
+    <td class="row-total" id="${prefix}-rt-${ri}"></td>
+    <td><button class="btn-sm btn-danger" onclick="removeRow('${prefix}',${ri})" aria-label="Quitar línea">✕</button></td>`;
   return tr;
 }
 
-/* ── Actualizar nombre ── */
-function updateRowName(prefix, ri, value) {
-  const rows = prefix === 'v' ? Estado.ventaRows : Estado.costoRows;
-  rows[ri].nm = value;
-}
-
-/* ── Actualizar Año 1 ── */
+/* ── Editar celdas ── */
 function updateBase(prefix, ri, value) {
-  const rows = prefix === 'v' ? Estado.ventaRows : Estado.costoRows;
-  rows[ri].base = value;
-  refreshRowCalcs(prefix, ri);
+  filas(prefix)[ri].base = value;
   recalcTotals(prefix);
 }
-
-/* ── Actualizar Año 2+ ── */
 function updateYearVal(prefix, ri, col, value) {
-  const rows = prefix === 'v' ? Estado.ventaRows : Estado.costoRows;
-  const r = rows[ri];
-  if (r.modo[col] === 'pct') r.pcts[col] = value;
-  else r.vals[col] = value;
-  refreshRowCalcs(prefix, ri);
+  const r = filas(prefix)[ri];
+  (r.modo[col] === 'pct' ? r.pcts : r.vals)[col] = value;
   recalcTotals(prefix);
 }
-
-/* ── Toggle % / valor ── */
 function toggleModo(prefix, ri, col) {
-  const rows = prefix === 'v' ? Estado.ventaRows : Estado.costoRows;
-  const r = rows[ri];
+  const r = filas(prefix)[ri];
   const computed = calcValsFromPcts(r);
   if (r.modo[col] === 'pct') {
     r.modo[col] = 'val';
     r.vals[col] = computed[col];
   } else {
     r.modo[col] = 'pct';
-    const prev = computed[col - 1] || 1;
-    r.pcts[col] = +((computed[col] / prev - 1) * 100).toFixed(1);
+    r.pcts[col] = computed[col - 1] ? +((computed[col] / computed[col - 1] - 1) * 100).toFixed(2) : 0;
   }
-  // Re-renderizar solo la fila afectada
-  const tbody = document.getElementById(prefix === 'v' ? 'v-tbody' : 'c-tbody');
-  const trs = tbody.querySelectorAll('tr');
-  if (trs[ri]) tbody.replaceChild(makeRow(prefix, ri), trs[ri]);
-  recalcTotals(prefix);
-}
-
-/* ── Refrescar labels "= valor" sin re-renderizar ── */
-function refreshRowCalcs(prefix, ri) {
-  const rows = prefix === 'v' ? Estado.ventaRows : Estado.costoRows;
-  const computed = calcValsFromPcts(rows[ri]);
-  for (let i = 1; i < Estado.anos; i++) {
-    const lbl = document.getElementById(`${prefix}-calc-${ri}-${i}`);
-    if (lbl) lbl.textContent = '= ' + fmt(computed[i]);
-  }
-}
-
-/* ── Recalcular totales de columna y actualizar gráfico ── */
-function recalcTotals(prefix) {
-  const rows = prefix === 'v' ? Estado.ventaRows : Estado.costoRows;
-  const colTot = Array(Estado.anos).fill(0);
-
-  rows.forEach((r, ri) => {
-    const computed = calcValsFromPcts(r);
-    for (let i = 0; i < 10; i++) r.vals[i] = computed[i]; // sync para flujo de caja
-    let rowTotal = 0;
-    for (let i = 0; i < Estado.anos; i++) { rowTotal += computed[i]; colTot[i] += computed[i]; }
-    const el = document.getElementById(`${prefix}-rt-${ri}`);
-    if (el) el.textContent = fmt(rowTotal);
-  });
-
-  // Fila total
-  const totRow = document.getElementById(`${prefix}-total-row`);
-  if (totRow) {
-    const tds = totRow.querySelectorAll('td');
-    colTot.forEach((v, i) => { if (tds[i + 1]) tds[i + 1].textContent = fmt(v); });
-    const grand = colTot.reduce((a, b) => a + b, 0);
-    if (tds[Estado.anos + 1]) tds[Estado.anos + 1].textContent = fmt(grand);
-  }
-
-  if (prefix === 'v') updateChartVentas(colTot);
-  else updateChartCostos(colTot);
-}
-
-/* ── Gráficos ── */
-function updateChartVentas(data) {
-  const labels = Array.from({ length: Estado.anos }, (_, i) => 'Año ' + (i + 1));
-  if (chartVentas) {
-    chartVentas.data.labels = labels;
-    chartVentas.data.datasets[0].data = data.slice(0, Estado.anos);
-    chartVentas.update(); return;
-  }
-  const ctx = document.getElementById('chart-ventas')?.getContext('2d');
-  if (!ctx) return;
-  chartVentas = new Chart(ctx, { type: 'bar', data: { labels,
-    datasets: [{ label: 'Ingresos', data: data.slice(0, Estado.anos),
-      backgroundColor: 'rgba(26,115,184,0.85)', borderRadius: 3, maxBarThickness: 44 }]
-  }, options: chartOptions() });
-}
-
-function updateChartCostos(data) {
-  const labels = Array.from({ length: Estado.anos }, (_, i) => 'Año ' + (i + 1));
-  if (chartCostos) {
-    chartCostos.data.labels = labels;
-    chartCostos.data.datasets[0].data = data.slice(0, Estado.anos);
-    chartCostos.update(); return;
-  }
-  const ctx = document.getElementById('chart-costos')?.getContext('2d');
-  if (!ctx) return;
-  chartCostos = new Chart(ctx, { type: 'bar', data: { labels,
-    datasets: [{ label: 'Costos', data: data.slice(0, Estado.anos),
-      backgroundColor: 'rgba(106,114,128,0.7)', borderRadius: 3, maxBarThickness: 44 }]
-  }, options: chartOptions() });
-}
-
-function chartOptions() {
-  return { responsive: true, maintainAspectRatio: false,
-    plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => fmt(c.raw) } } },
-    scales: { y: { ticks: { callback: v => fmt(v), color: '#6a7280' }, grid: { color: '#dbe8f2' }, border: { display: false } },
-              x: { ticks: { color: '#6a7280' }, grid: { display: false } } } };
-}
-
-/* ── Render completo ── */
-function newRow(nm, base, pct5) {
-  return { nm, base, pcts: [null, pct5, pct5, pct5, pct5, pct5, pct5, pct5, pct5, pct5],
-    vals: Array(10).fill(base),
-    modo: ['val','pct','pct','pct','pct','pct','pct','pct','pct','pct'] };
-}
-
-function renderVentas() {
-  buildYearsHeader('v-thead');
-  const tb = document.getElementById('v-tbody'); tb.innerHTML = '';
-  if (!Estado.ventaRows.length)
-    Estado.ventaRows = [newRow('Ingreso 1', 0, 5)];
-  Estado.ventaRows.forEach((_, ri) => tb.appendChild(makeRow('v', ri)));
-  buildTotalRow('v-tfoot', 'v');
-  recalcTotals('v');
-}
-
-function renderCostos() {
-  buildYearsHeader('c-thead');
-  const tb = document.getElementById('c-tbody'); tb.innerHTML = '';
-  if (!Estado.costoRows.length)
-    Estado.costoRows = [newRow('Costo 1', 0, 5)];
-  Estado.costoRows.forEach((_, ri) => tb.appendChild(makeRow('c', ri)));
-  buildTotalRow('c-tfoot', 'c');
-  recalcTotals('c');
-}
-
-function buildTotalRow(tfootId, prefix) {
-  const tfoot = document.getElementById(tfootId);
-  const cols = Array.from({ length: Estado.anos }, () =>
-    `<td>—</td>`).join('');
-  tfoot.innerHTML = `<tr class="total-row" id="${prefix}-total-row">
-    <td>Total</td>${cols}
-    <td>—</td><td></td>
-  </tr>`;
+  renderTabla(prefix);
 }
 
 /* ── Agregar / eliminar ── */
-function addVentaRow() { Estado.ventaRows.push(newRow('Nuevo ingreso', 0, 5)); renderVentas(); }
-function addCostoRow() { Estado.costoRows.push(newRow('Nuevo costo', 0, 5)); renderCostos(); }
-function removeRow(prefix, ri) {
-  if (prefix === 'v') { Estado.ventaRows.splice(ri, 1); renderVentas(); }
-  else { Estado.costoRows.splice(ri, 1); renderCostos(); }
+function addRow(prefix) { filas(prefix).push(newRow(TABLAS[prefix].nuevo, 0, 5)); renderTabla(prefix); }
+function removeRow(prefix, ri) { filas(prefix).splice(ri, 1); renderTabla(prefix); }
+
+/* ── Dibujar tabla completa ── */
+function renderTabla(prefix) {
+  el(prefix + '-thead').innerHTML = `<tr><th>Concepto</th><th class="col-base">Año 1<small>Valor base</small></th>
+    ${etiquetasAnos().slice(1).map(a => `<th>${a}<small>% o valor</small></th>`).join('')}<th>Total</th><th></th></tr>`;
+  el(prefix + '-tbody').replaceChildren(...filas(prefix).map((_, ri) => makeRow(prefix, ri)));
+  el(prefix + '-tfoot').innerHTML = `<tr class="total-row"><td>Total</td>${'<td></td>'.repeat(Estado.anos + 2)}</tr>`;
+  recalcTotals(prefix);
 }
+
+/* ── Recalcular valores, totales y gráfico sin redibujar los campos ── */
+function recalcTotals(prefix) {
+  const suma = arr => arr.reduce((a, b) => a + b, 0);
+  filas(prefix).forEach((r, ri) => {
+    const computed = calcValsFromPcts(r).slice(0, Estado.anos);
+    computed.forEach((v, i) => { if (i) el(`${prefix}-calc-${ri}-${i}`).textContent = '= ' + fmt(v); });
+    el(`${prefix}-rt-${ri}`).textContent = fmt(suma(computed));
+  });
+  const tot = getColTotals(filas(prefix), Estado.anos);
+  const tds = el(prefix + '-tfoot').querySelectorAll('td');
+  [...tot, suma(tot)].forEach((v, i) => tds[i + 1].textContent = fmt(v));
+  updateChart(prefix, tot);
+}
+
+/* ── Gráfico de barras ── */
+function updateChart(prefix, data) {
+  const t = TABLAS[prefix];
+  if (t.chart) {
+    t.chart.data.labels = etiquetasAnos();
+    t.chart.data.datasets[0].data = data;
+    t.chart.update();
+    return;
+  }
+  t.chart = new Chart(el(t.canvas), { type: 'bar',
+    data: { labels: etiquetasAnos(), datasets: [{ label: t.label, data, backgroundColor: t.color, borderRadius: 3, maxBarThickness: 44 }] },
+    options: { ...OPCIONES_GRAFICO, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => fmt(c.raw) } } } } });
+}
+
+const LEYENDA = { position: 'top', labels: { usePointStyle: true, boxWidth: 8, boxHeight: 8, padding: 14 } };
+const OPCIONES_GRAFICO = {
+  responsive: true, maintainAspectRatio: false,
+  scales: { y: { ticks: { callback: fmtEje, color: '#525c6b' }, grid: { color: '#dbe8f2' }, border: { display: false } },
+            x: { ticks: { color: '#525c6b' }, grid: { display: false } } },
+};
