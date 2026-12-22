@@ -106,15 +106,13 @@ function renderSens() {
   const rango = numVal('sens-rango');
   const res = [-rango, -rango / 2, 0, rango / 2, rango]
     .map(pct => ({ pct, ...calcularProyecto(variar(f, { [variable]: pct })) }));
-  const maxAbs = Math.max(...res.map(r => Math.abs(r.van)), 1e-9);
 
   el('sens-body').innerHTML = res.map(({ pct, van, tir, pb, veredicto }) => {
     const delta = f.van ? (van - f.van) / Math.abs(f.van) * 100 : 0;
     const signo = van >= 0 ? 'pos-v' : 'neg-v';
     return `<tr class="${pct === 0 ? 'base-row' : ''}">
       <td>${pct === 0 ? 'Base (sin variación)' : conSigno(pct, 0)}</td>
-      <td><div class="van-cell"><span class="${signo}">${fmt(van)}</span>
-        <span class="van-bar-track"><span class="van-bar-fill ${signo}" style="width:${Math.abs(van) / maxAbs * 100}%"></span></span></div></td>
+      <td class="${signo}">${fmt(van)}</td>
       <td class="${delta > 0 ? 'pos-v' : delta < 0 ? 'neg-v' : ''}">${pct === 0 ? '—' : conSigno(delta)}</td>
       <td>${fmtP(tir * 100)}</td>
       <td>${fmtAnos(pb)}</td>
@@ -129,30 +127,84 @@ function renderSens() {
   renderTornado(f, rango);
 }
 
-/* ── Tornado: qué variable mueve más el VAN ── */
+/* ── Tornado: qué variable mueve más el VAN. El color dice si conviene, no si la variable sube ── */
+const COLOR_VAN = { mejora: '#166f37', empeora: '#b42318' };
+const FRASES = { ingresos: ['los ingresos', 'bajan', 'suben'], costos: ['los costos operacionales', 'bajan', 'suben'],
+                 inversion: ['la inversión en activos', 'baja', 'sube'], tasa: ['la tasa de descuento', 'baja', 'sube'] };
+
+function textoTornado(f, b, rango) {
+  if (f.veredicto === 'sindatos' || b.baja === b.sube) return '';
+  const [nm, baja, sube] = FRASES[b.k];
+  const peor = Math.min(b.baja, b.sube);
+  return `Lo que más mueve el VAN: ${nm}. Si ${b.baja < b.sube ? baja : sube} ${rango}%, el VAN ${peor < f.van ? 'cae' : 'llega'} a ${fmt(peor)}`
+    + (f.van > 0 && peor <= 0 ? ' y el proyecto deja de crear valor.' : '.');
+}
+
+/* Línea del VAN actual y, en la punta de cada barra, cuánto se movió la variable */
+const marcasTornado = { id: 'marcasTornado', afterDatasetsDraw(chart) {
+  if (Estado.lastFCF.veredicto === 'sindatos') return;
+  const { ctx, chartArea: a, scales: { x } } = chart;
+  const van = Estado.lastFCF.van, px = x.getPixelForValue(van);
+  ctx.save();
+  ctx.strokeStyle = ctx.fillStyle = '#1b1f27';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(px, a.top); ctx.lineTo(px, a.bottom); ctx.stroke();
+  ctx.font = `600 12px ${Chart.defaults.font.family}`;
+  ctx.textBaseline = 'bottom';
+  const txt = 'VAN actual: ' + fmt(van), medio = ctx.measureText(txt).width / 2;
+  ctx.textAlign = 'center';
+  ctx.fillText(txt, Math.max(medio, Math.min(px, chart.width - medio)), a.top - 4);
+  ctx.font = `12px ${Chart.defaults.font.family}`;
+  ctx.textBaseline = 'middle';
+  chart.data.datasets.forEach((ds, i) => chart.getDatasetMeta(i).data.forEach((barra, j) => {
+    if (ds.data[j][0] === ds.data[j][1]) return;
+    const der = ds.data[j][1] > van;
+    const punta = x.getPixelForValue(ds.data[j][1]), ancho = ctx.measureText(ds.cambio).width + 5;
+    // Si no cabe afuera (celular), va dentro de la barra
+    const afuera = der ? punta + ancho <= chart.width : punta - ancho >= a.left;
+    if (!afuera && Math.abs(punta - px) < ancho + 5) return;
+    ctx.fillStyle = afuera ? '#1b1f27' : '#fff';
+    ctx.textAlign = der === afuera ? 'left' : 'right';
+    ctx.fillText(ds.cambio, punta + (der === afuera ? 5 : -5), barra.y);
+  }));
+  ctx.restore();
+} };
+
 function renderTornado(f, rango) {
   const van = (k, pct) => calcularProyecto(variar(f, { [k]: pct })).van;
   const barras = Object.keys(VARIABLES)
-    .map(k => ({ nm: VARIABLES[k], baja: van(k, -rango), sube: van(k, rango) }))
+    .map(k => ({ k, baja: van(k, -rango), sube: van(k, rango) }))
     .sort((a, b) => Math.abs(b.sube - b.baja) - Math.abs(a.sube - a.baja));
+  el('tornado-lectura').textContent = textoTornado(f, barras[0], rango);
 
-  const labels = barras.map(b => b.nm);
-  const series = [barras.map(b => [f.van, b.baja]), barras.map(b => [f.van, b.sube])];
-  const nombres = [`Si baja ${rango}%`, `Si sube ${rango}%`];
+  const labels = barras.map(b => VARIABLES[b.k]);
+  const datasets = [['baja', '-'], ['sube', '+']].map(([lado, signo]) => ({
+    data: barras.map(b => [f.van, b[lado]]),
+    backgroundColor: barras.map(b => b[lado] >= f.van ? COLOR_VAN.mejora : COLOR_VAN.empeora),
+    cambio: `${signo}${rango}%`, grouped: false, maxBarThickness: 26 }));
 
   if (chartTornado) {
     chartTornado.data.labels = labels;
-    chartTornado.data.datasets.forEach((ds, i) => { ds.data = series[i]; ds.label = nombres[i]; });
+    chartTornado.data.datasets.forEach((ds, i) => Object.assign(ds, datasets[i]));
     chartTornado.update();
     return;
   }
   const { y, x } = OPCIONES_GRAFICO.scales;
   chartTornado = new Chart(el('chart-tornado'), { type: 'bar',
-    data: { labels, datasets: ['rgba(106,114,128,0.7)', 'rgba(26,115,184,0.85)'].map((c, i) =>
-      ({ label: nombres[i], data: series[i], backgroundColor: c, grouped: false, maxBarThickness: 26 })) },
-    options: { ...OPCIONES_GRAFICO, indexAxis: 'y', scales: { x: y, y: x },
-      plugins: { legend: LEYENDA,
-        tooltip: { callbacks: { label: c => `${c.dataset.label}: VAN ${fmt(c.raw[1])}` } } } } });
+    data: { labels, datasets },
+    // grace: lugar para el porcentaje en las puntas. El cero más marcado: a su izquierda el VAN es negativo
+    options: { ...OPCIONES_GRAFICO, indexAxis: 'y',
+      scales: { x: { ...y, grace: '12%', grid: { color: c => c.tick.value === 0 ? '#6a7280' : '#dbe8f2' } }, y: x },
+      plugins: {
+        legend: { ...LEYENDA, onClick: null, labels: { ...LEYENDA.labels, generateLabels: () =>
+          [['El VAN mejora', COLOR_VAN.mejora], ['El VAN empeora', COLOR_VAN.empeora]]
+            .map(([text, c]) => ({ text, fillStyle: c, lineWidth: 0, pointStyle: 'rectRounded', fontColor: '#525c6b' })) } },
+        tooltip: { callbacks: { label: c => `${c.label} ${c.dataset.cambio}: VAN ${fmt(c.raw[1])}` } } } },
+    plugins: [marcasTornado, { id: 'aireLeyenda', beforeInit(chart) { // separa la leyenda de la etiqueta del VAN
+      const fit = chart.legend.fit;
+      chart.legend.fit = function () { fit.call(this); this.height += 20; };
+    } }],
+  });
 }
 
 /* ── Escenarios: varias variables a la vez ── */

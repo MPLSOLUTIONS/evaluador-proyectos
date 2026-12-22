@@ -277,7 +277,6 @@
           <tfoot id="v-tfoot"></tfoot>
         </table>
       </div>
-      <div class="chart-wrap"><canvas id="chart-ventas"></canvas></div>
     </div>
   </div>
 
@@ -294,7 +293,14 @@
           <tfoot id="c-tfoot"></tfoot>
         </table>
       </div>
-      <div class="chart-wrap"><canvas id="chart-costos"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><h2>Ventas y costos de cada año</h2></div>
+    <div class="card-body">
+      <p id="vc-lectura"></p>
+      <div class="chart-wrap"><canvas id="chart-vc" role="img" aria-labelledby="vc-lectura"></canvas></div>
     </div>
   </div>
 
@@ -380,7 +386,7 @@
             <thead>
               <tr>
                 <th>Variación</th>
-                <th>VAN <button type="button" class="tip" aria-label="Ayuda" data-tip="Valor Actual Neto bajo este escenario. La barra visualiza su magnitud relativa a los demás escenarios.">?</button></th>
+                <th>VAN <button type="button" class="tip" aria-label="Ayuda" data-tip="Valor Actual Neto bajo este escenario.">?</button></th>
                 <th>Δ VAN vs base <button type="button" class="tip" aria-label="Ayuda" data-tip="Variación porcentual del VAN de este escenario respecto al caso base (0%). Mide la sensibilidad (elasticidad) del VAN ante esta variable.">?</button></th>
                 <th>TIR <button type="button" class="tip" aria-label="Ayuda" data-tip="La TIR depende solo de los flujos de caja, no de la tasa de descuento: por eso no cambia al variar 'Tasa de descuento'.">?</button></th>
                 <th>Payback <button type="button" class="tip" aria-label="Ayuda" data-tip="Años para recuperar la inversión sin descontar los flujos. No varía al cambiar la tasa de descuento.">?</button></th>
@@ -392,7 +398,8 @@
         </div>
         <p class="hint" id="sens-note" style="margin-top:10px"></p>
         <h3 class="sub-h">Qué variable mueve más el VAN</h3>
-        <div class="chart-wrap"><canvas id="chart-tornado"></canvas></div>
+        <p id="tornado-lectura"></p>
+        <div class="chart-wrap"><canvas id="chart-tornado" role="img" aria-labelledby="tornado-lectura"></canvas></div>
       </div>
     </div>
 
