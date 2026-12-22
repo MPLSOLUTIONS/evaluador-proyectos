@@ -18,40 +18,44 @@ Herramienta de evaluación financiera de proyectos de inversión, independiente 
 
 ## ✨ Funcionalidades
 
-### 📋 Pestaña 1 — Parámetros iniciales
-- Plantilla de partida por rubro, nombre y tipo de proyecto
-- **Horizonte de evaluación**: slider ajustable de 1 a 10 años
-- Inversión inicial y valor residual de activos
-- **Financiamiento**: capital propio o mixto con préstamo (sistema francés, cuota fija)
-- **Depreciaciones**: por tipo de activo (maquinaria, vehículos, infraestructura, TI) o vida útil manual
-- **Capital de trabajo**: monto fijo con opción de recuperación al término del proyecto
-- **Tasa de descuento**: ingreso manual o cálculo automático mediante **WACC simplificado**
-- Tasa de impuesto a la renta configurable
+### 📋 Pestaña 1 — Supuestos
+- Plantillas por rubro, en blanco, o dos **casos con solución publicada** (se carga uno al abrir)
+- **Horizonte de evaluación**: 1 a 10 años
+- **Activos**: valor, vida útil y valor residual de cada uno. Los terrenos no se deprecian
+- **Valor de los activos al término**: valor contable (por defecto) o valor residual ingresado
+- **Financiamiento**: capital propio o con préstamo (sistema francés, cuota fija)
+- **Capital de trabajo**: monto fijo o meses de venta, con recuperación opcional al término
+- **Tasa de descuento**: manual o WACC
+- Montos en pesos, millones de pesos o UF, con conversión
 
-### 📈 Pestaña 2 — Ventas y Costos
+### 📈 Pestaña 2 — Ventas y costos
 - Múltiples líneas de ingresos y costos
-- **Año 1**: valor base absoluto
-- **Años 2 en adelante**: porcentaje de aumento sobre el año anterior (%) o valor absoluto (#) — toggle por celda
-- Los valores en cadena se recalculan automáticamente al cambiar el año base
-- Gráficos de barras interactivos que se actualizan en tiempo real
+- **Año 1**: valor base
+- **Años 2 en adelante**: porcentaje sobre el año anterior (%) o valor fijo (#), por celda
 
-### 💹 Pestaña 3 — Flujo de Caja
-- **Año 0** con inversión inicial, capital de trabajo y préstamo recibido
+### 💹 Pestaña 3 — Flujo de caja
 - Estado de resultados completo: EBITDA → EBIT → EBT → Utilidad neta
-- Flujo de caja operacional (FCO)
-- Flujo de caja neto (FCN) con amortización de deuda
-- Flujo de caja libre (FCL) con valor residual y recuperación de capital de trabajo
-- Flujo acumulado por año
-- Gráfico dual EBITDA vs FCN
+- Flujo operacional, neto, libre y acumulado, desde el Año 0
 
-### 🎯 Pestaña 4 — Resultados y Conclusiones
-- **VAN** (Valor Actual Neto)
-- **TIR** (Tasa Interna de Retorno)
-- **Payback simple** y **Payback descontado**
-- EBITDA año 1 y margen EBITDA
-- FCL acumulado total
-- **Semáforo de viabilidad**: Viable / Revisar / No viable
-- **Análisis de sensibilidad**: varía ingresos, costos, inversión o tasa de descuento en rangos de ±10% a ±50%
+### 🎯 Pestaña 4 — Resultados
+- **VAN**, **TIR**, **payback simple** y **descontado**, y punto de equilibrio
+- **Veredicto**: Viable / Revisar / No viable
+- **Sensibilidad** de ±10% a ±50%, con gráfico de las variables que más mueven el VAN
+- **Escenarios** pesimista, base y optimista
+- Informe para imprimir o guardar en PDF
+
+El VAN, la TIR y el veredicto se ven siempre arriba mientras editas. El proyecto se guarda solo en el navegador: no se envía a ningún servidor.
+
+---
+
+## ✅ Comprobación de fórmulas
+
+[`validacion.html`](https://mplsolutions.github.io/evaluador-proyectos/validacion.html) usa el mismo código de cálculo y lo compara con resultados publicados:
+
+- [Ejercicio de flujos de fondos, VAN y TIR](https://entrepreneurskin.wordpress.com/wp-content/uploads/2011/04/ejercicio-flujo-de-fondos-van-tir.pdf): terreno, depreciación, capital de trabajo, impuesto, préstamo y WACC
+- [Ross, Westerfield y Jordan, capítulo 11](https://www.slideshare.net/slideshow/project-analysis-and-evaluation-chapter-11/274951433): caso base, sensibilidad y escenario optimista
+
+Ábrela después de cambiar algo en `js/calculo.js`: arriba dice si todo coincide.
 
 ---
 
@@ -60,19 +64,22 @@ Herramienta de evaluación financiera de proyectos de inversión, independiente 
 ```
 evaluador-proyectos/
 │
-├── index.html              ← Estructura HTML (solo markup)
+├── index.html              ← Estructura HTML
+├── validacion.html         ← Comprobación de fórmulas contra casos publicados
 │
 ├── css/
-│   └── styles.css          ← Diseño y estilos completos
+│   └── styles.css          ← Diseño y estilos, incluida la impresión
 │
 ├── js/
-│   ├── estado.js           ← Estado global, utilidades (fmt, TIR, tabs)
-│   ├── parametros.js       ← Lógica pestaña 1 (WACC, depreciaciones, financiamiento)
-│   ├── plantillas.js       ← Plantillas de partida por rubro
-│   ├── ventas.js           ← Lógica pestaña 2 (tablas, gráficos, % de aumento)
-│   ├── flujo.js            ← Construcción del FCF con Año 0
-│   └── resultados.js       ← KPIs, semáforo y análisis de sensibilidad
+│   ├── calculo.js          ← Modelo financiero (sin tocar la pantalla)
+│   ├── estado.js           ← Estado global, formato, pestañas y ayudas
+│   ├── parametros.js       ← Pestaña 1
+│   ├── ventas.js           ← Pestaña 2
+│   ├── flujo.js            ← Pestaña 3
+│   ├── resultados.js       ← Pestaña 4
+│   └── plantillas.js       ← Plantillas y guardado automático
 │
+├── LICENSE
 └── README.md
 ```
 
@@ -99,20 +106,29 @@ El evaluador implementa el siguiente modelo:
 ```
 EBITDA  = Ingresos − Costos operacionales
 EBIT    = EBITDA − Depreciaciones
-EBT     = EBIT − Gastos financieros (intereses préstamo)
-Utilidad neta = EBT − Impuesto a la renta
+EBT     = EBIT − Intereses del préstamo
+Impuesto = tasa × (EBT − pérdidas acumuladas), nunca menor que 0
+Utilidad neta = EBT − Impuesto
 
 FCO     = Utilidad neta + Depreciaciones
-FCN     = FCO − Amortización préstamo
-FCL     = FCN + Valor residual + Recuperación KT (último año)
+FCN     = FCO − Amortización del préstamo
+FCL     = FCN − Aumento del capital de trabajo
+          + (último año) Valor de los activos + Recuperación del capital de trabajo
+                         − Saldo pendiente del préstamo
 
-Año 0   = −Inversión − Capital de trabajo + Préstamo recibido
+Año 0   = Préstamo recibido − Inversión − Capital de trabajo
 
 VAN     = Σ FCL_t / (1+r)^t   [desde Año 0]
 TIR     = r tal que VAN = 0   [bisección numérica]
 Payback = Período en que el FCL acumulado ≥ 0
-WACC    = (D% × Kd × (1−T)) + (P% × Ke)
+WACC    = (D% × Kd × (1−T)) + (P% × Ke),  con P% = 100% − D%
 ```
+
+Criterios que conviene conocer:
+
+- **Con préstamo, el flujo es el del inversionista** y se descuenta al costo del patrimonio (Ke). El WACC se usa solo con capital propio: usarlo sobre un flujo que ya descuenta la deuda contaría su beneficio dos veces.
+- **Las pérdidas se guardan** para rebajar el impuesto de años siguientes del mismo proyecto.
+- **No se calcula impuesto por la venta de los activos** al término.
 
 ---
 
@@ -140,10 +156,12 @@ Cada archivo tiene una responsabilidad única:
 | Quiero cambiar... | Editar archivo |
 |---|---|
 | Diseño visual, colores, fuentes | `css/styles.css` |
-| Parámetros, WACC, depreciaciones | `js/parametros.js` |
+| Fórmulas financieras | `js/calculo.js` |
+| Supuestos, activos, WACC, moneda | `js/parametros.js` |
+| Plantillas y guardado | `js/plantillas.js` |
 | Tablas de ventas y costos | `js/ventas.js` |
-| Estructura del flujo de caja | `js/flujo.js` |
-| KPIs, semáforo, sensibilidad | `js/resultados.js` |
+| Tabla y gráfico del flujo de caja | `js/flujo.js` |
+| Indicadores, sensibilidad, escenarios, informe | `js/resultados.js` |
 | Estructura HTML de pestañas | `index.html` |
 
 ---
@@ -159,7 +177,7 @@ Cada archivo tiene una responsabilidad única:
 
 ## 📄 Licencia
 
-MIT — libre para usar, modificar y distribuir.
+[MIT](LICENSE) — libre para usar, modificar y distribuir.
 
 ---
 

@@ -4,293 +4,139 @@
 
 let chartFCF = null;
 
-/* ── Construir y renderizar el flujo completo ── */
-function buildFCF() {
-  const inv      = getInvTotal();                  // suma de valores de compra de activos
-  const resid    = getResidTotal();                // suma de valores residuales de activos
-  const kt       = +document.getElementById('p-kt').value || 0;
-  const tax      = (+document.getElementById('p-impuesto').value || 0) / 100;
-  const tasa     = getTasa();
-  const deuda    = getDeudaTabla();
-  const prestamo = Estado.financM === 'mixto'
-    ? (+document.getElementById('f-monto').value || 0) : 0;
-
-  const ing  = getColTotals(Estado.ventaRows);
-  const cost = getColTotals(Estado.costoRows);
+/* ── Reunir los datos de la pantalla para calculo.js ── */
+function leerDatos() {
   const anos = Estado.anos;
+  const activos = leerActivos();
+  const { P, r, n } = leerPrestamo();
+  const prestamo = Estado.financM === 'mixto' ? P : 0;
+  return {
+    ing:  getColTotals(Estado.ventaRows, anos),
+    cost: getColTotals(Estado.costoRows, anos),
+    dep:  Array.from({ length: anos }, (_, i) => activos.reduce((t, a) => t + depEnAno(a, i), 0)),
+    inv:  activos.reduce((t, a) => t + a.val, 0),
+    valorFinal: valorFinalActivos(activos),
+    kt: numVal('p-kt'),
+    ktMeses: Estado.ktModo === 'meses' ? numVal('p-kt-meses') : null,
+    ktRecup: Estado.ktRecup === 'si',
+    tasa: getTasa(),
+    tax: numVal('p-impuesto') / 100,
+    prestamo,
+    deuda: tablaDeuda(prestamo, r, n, anos),
+  };
+}
 
-  // ── Calcular filas año a año ──
-  const rows = [];
-  const depPorAno = Array.from({ length: anos }, (_, i) => getDepPorAno(i));
+function calcular() {
+  const d = leerDatos();
+  return Estado.lastFCF = { ...d, ...calcularProyecto(d) };
+}
 
-  for (let i = 0; i < anos; i++) {
-    const depA     = depPorAno[i];               // depreciación real de ese año
-    const ebitda   = ing[i]  - cost[i];
-    const ebit     = ebitda  - depA;
-    const interes  = deuda[i].i;
-    const ebt      = ebit    - interes;
-    const impuesto = Math.max(0, ebt * tax);
-    const utilNeta = ebt     - impuesto;
-    const fcOp     = utilNeta + depA;
-    const fcn      = fcOp    - deuda[i].a;
-
-    // FCL: FCN + residual y KT en último año del proyecto
-    let fcl = fcn;
-    if (i === anos - 1) {
-      fcl += resid + (Estado.ktRecup === 'si' ? kt : 0);
-    }
-
-    rows.push({ ing: ing[i], cost: cost[i], ebitda, depA, ebit, interes, ebt, impuesto, utilNeta, fcOp, amort: deuda[i].a, fcn, fcl });
-  }
-
-  // Guardar en estado global
-  const yr0FCL = -(inv + kt) + (Estado.financM === 'mixto' ? prestamo : 0);
-  Estado.lastFCF = { rows, inv, resid, kt, tasa, tax, depPorAno, anos, deuda, prestamo, ing, cost, yr0FCL };
-
-  // ── Renderizar tabla ──
-  renderFCFTable(rows, inv, kt, resid, prestamo, anos);
-
-  // ── Renderizar gráfico ──
-  renderFCFChart(rows, anos, yr0FCL);
+/* ── Calcular y dibujar la pestaña ── */
+function buildFCF() {
+  const f = calcular();
+  let acum = f.yr0;
+  const acumulado = f.rows.map(r => acum += r.fcl);
+  renderFCFTable(f, acumulado);
+  renderFCFChart(f, acumulado);
 }
 
 /* ── Tabla de flujo de caja ── */
-function renderFCFTable(rows, inv, kt, resid, prestamo, anos) {
-  const table = document.getElementById('fcf-table');
+function renderFCFTable(f, acumulado) {
+  const mixto = Estado.financM === 'mixto';
+  const col = (k, signo = 1) => f.rows.map(r => signo * r[k]);
 
-  // Cabecera con Año 0
-  const yr0th = `<th class="yr0">Año 0</th>`;
-  const yrsth = Array.from({ length: anos }, (_, i) => `<th>Año ${i + 1}</th>`).join('');
-  const thead = `<thead><tr>
-    <th style="text-align:left;min-width:220px">Concepto</th>
-    ${yr0th}${yrsth}
-  </tr></thead>`;
+  const seccion = (label, tip) =>
+    `<tr class="sec-row"><td colspan="${Estado.anos + 2}">${label}${tipHtml(tip)}</td></tr>`;
 
-  // Helpers para filas
-  const dash0 = `<td class="yr0-cell">—</td>`;
-  const val0  = v => `<td class="yr0-cell" style="font-weight:700;color:${v < 0 ? 'var(--red)' : 'var(--green)'}">${fmt(v)}</td>`;
-  const dashN = n => Array(n).fill('<td>—</td>').join('');
-  const lastN = (arr, last) => Array.from({ length: anos }, (_, i) =>
-    `<td class="${arr[i] < 0 ? 'neg-v' : ''}">${fmt(arr[i])}</td>`
-  ).join('');
+  // cls: '' | 'ind' (detalle) | 'sub-row' (subtotal) | 'tot-row' (total). yr0 null = no aplica
+  const fila = (cls, label, yr0, arr, tip) => {
+    const fuerte = cls === 'sub-row' || cls === 'tot-row';
+    const celda = (v, extra = '') =>
+      `<td class="${extra}${v < 0 ? 'neg-v' : fuerte && v > 0 ? 'pos-v' : ''}">${v === null ? '—' : fmt(v)}</td>`;
+    return `<tr class="${cls}"><td>${label}${tip ? tipHtml(tip) : ''}</td>${celda(yr0, 'yr0-cell ')}${arr.map(v => celda(v)).join('')}</tr>`;
+  };
 
-  function secRow(label, tip) {
-    return `<tr class="sec-row"><td colspan="${anos + 2}">${label}${tip ? tipHtml(tip) : ''}</td></tr>`;
-  }
+  el('fcf-table').innerHTML = `<thead><tr><th>Concepto</th><th class="yr0">Año 0</th>
+    ${etiquetasAnos().map(a => `<th>${a}</th>`).join('')}</tr></thead><tbody>` + [
 
-  function row(label, yr0val, arr, indent = false, tip = null) {
-    const yr0td = yr0val !== null ? val0(yr0val) : dash0;
-    const tds = Array.from({ length: anos }, (_, i) =>
-      `<td class="${arr[i] < 0 ? 'neg-v' : ''}">${fmt(arr[i])}</td>`
-    ).join('');
-    return `<tr class="${indent ? 'ind' : ''}"><td>${label}${tip ? tipHtml(tip) : ''}</td>${yr0td}${tds}</tr>`;
-  }
+    seccion('Resultado de operación', 'Estado de resultados del proyecto: desde ingresos y costos hasta la utilidad neta, año a año.'),
+    fila('', '(+) Ingresos por ventas', null, col('ing')),
+    fila('', '(-) Costos operacionales', null, col('cost', -1)),
+    fila('sub-row', 'EBITDA', null, col('ebitda'),
+      'Ingresos − Costos operacionales. Mide la rentabilidad operativa antes de depreciación, intereses e impuestos.'),
+    fila('ind', '(-) Depreciaciones', null, col('depA', -1),
+      'Desgaste contable anual de los activos, calculado en la pestaña Supuestos. No representa una salida real de caja.'),
+    fila('sub-row', 'EBIT — Resultado operacional', null, col('ebit'),
+      'EBITDA − Depreciaciones. Utilidad operativa después de descontar el desgaste de los activos.'),
+    mixto && fila('ind', '(-) Gastos financieros (intereses)', null, col('interes', -1),
+      'Intereses del préstamo sobre el saldo insoluto ese año (sistema francés). Se deducen de impuesto.'),
+    fila('sub-row', 'EBT — Resultado antes de impuesto', null, col('ebt'),
+      'EBIT − Gastos financieros. Base sobre la cual se calcula el impuesto a la renta.'),
+    fila('ind', '(-) Impuesto a la renta', null, col('impuesto', -1),
+      '(EBT − pérdidas acumuladas de años anteriores) × tasa de impuesto. Si hay pérdida no se paga, y esa pérdida rebaja la base de los años siguientes.'),
+    fila('sub-row', 'Utilidad neta', null, col('utilNeta'),
+      'EBT − Impuesto a la renta. Resultado contable final del ejercicio.'),
 
-  function subRow(label, yr0val, arr, tip = null) {
-    const yr0td = yr0val !== null ? val0(yr0val) : dash0;
-    const tds = Array.from({ length: anos }, (_, i) =>
-      `<td style="font-weight:700;color:${arr[i] < 0 ? 'var(--red)' : 'var(--green)'}">${fmt(arr[i])}</td>`
-    ).join('');
-    return `<tr class="sub-row"><td>${label}${tip ? tipHtml(tip) : ''}</td>${yr0td}${tds}</tr>`;
-  }
+    seccion('Flujo de caja operacional', 'Convierte la utilidad contable en caja real: se reincorpora la depreciación (no es salida de caja) y se descuenta la amortización de deuda.'),
+    fila('', '(+) Utilidad neta', null, col('utilNeta')),
+    fila('ind', '(+) Depreciaciones (no caja)', null, col('depA'),
+      'Se suma de vuelta porque fue descontada contablemente pero no implica una salida real de caja.'),
+    fila('sub-row', 'Flujo de caja operacional (FCO)', null, col('fcOp'),
+      'Utilidad neta + Depreciaciones. Caja generada por la operación del negocio, antes de pagos de deuda.'),
+    mixto && fila('ind', '(-) Amortización préstamo', null, col('amort', -1),
+      'Parte del pago anual del préstamo que reduce el capital adeudado (no es gasto contable, pero sí sale de la caja).'),
+    fila('tot-row', 'Flujo de Caja Neto (FCN)', null, col('fcn'),
+      'FCO − Amortización del préstamo. Caja neta que efectivamente queda disponible cada año.'),
 
-  function totRow(label, yr0val, arr, tip = null) {
-    const yr0td = yr0val !== null ? val0(yr0val) : dash0;
-    const tds = Array.from({ length: anos }, (_, i) =>
-      `<td style="font-weight:700;color:${arr[i] < 0 ? 'var(--red)' : 'var(--green)'}">${fmt(arr[i])}</td>`
-    ).join('');
-    return `<tr class="tot-row"><td>${label}${tip ? tipHtml(tip) : ''}</td>${yr0td}${tds}</tr>`;
-  }
-
-  // ── Sección: Resultado de operación ──
-  let html = secRow('RESULTADO DE OPERACIÓN', 'Estado de resultados del proyecto: desde ingresos y costos hasta la utilidad neta, año a año.');
-  html += row('(+) Ingresos por ventas',     null, rows.map(r => r.ing));
-  html += row('(-) Costos operacionales',    null, rows.map(r => -r.cost));
-  html += subRow('EBITDA',                   null, rows.map(r => r.ebitda),
-    'Ingresos − Costos operacionales. Mide la rentabilidad operativa antes de depreciación, intereses e impuestos.');
-  html += row('(-) Depreciaciones',          null, rows.map(r => -r.depA), true,
-    'Desgaste contable anual de los activos, calculado en la pestaña Parámetros. No representa una salida real de caja.');
-  html += subRow('EBIT — Resultado operacional', null, rows.map(r => r.ebit),
-    'EBITDA − Depreciaciones. Utilidad operativa después de descontar el desgaste de los activos.');
-
-  if (Estado.financM === 'mixto') {
-    html += row('(-) Gastos financieros (intereses)', null, rows.map(r => -r.interes), true,
-      'Intereses del préstamo sobre el saldo insoluto ese año (sistema francés). Se deducen de impuesto.');
-  }
-
-  html += subRow('EBT — Resultado antes de impuesto', null, rows.map(r => r.ebt),
-    'EBIT − Gastos financieros. Base sobre la cual se calcula el impuesto a la renta.');
-  html += row('(-) Impuesto a la renta',     null, rows.map(r => -r.impuesto), true,
-    'EBT × tasa de impuesto (definida en Parámetros). Solo se aplica si el EBT es positivo.');
-  html += subRow('Utilidad neta',             null, rows.map(r => r.utilNeta),
-    'EBT − Impuesto a la renta. Resultado contable final del ejercicio.');
-
-  // ── Sección: Flujo de caja ──
-  html += secRow('FLUJO DE CAJA OPERACIONAL', 'Convierte la utilidad contable en caja real: se reincorpora la depreciación (no es salida de caja) y se descuenta la amortización de deuda.');
-  html += row('(+) Utilidad neta',           null, rows.map(r => r.utilNeta));
-  html += row('(+) Depreciaciones (no caja)', null, rows.map(r => r.depA), true,
-    'Se suma de vuelta porque fue descontada contablemente pero no implica una salida real de caja.');
-  html += subRow('Flujo de caja operacional (FCO)', null, rows.map(r => r.fcOp),
-    'Utilidad neta + Depreciaciones. Caja generada por la operación del negocio, antes de pagos de deuda.');
-
-  if (Estado.financM === 'mixto') {
-    html += row('(-) Amortización préstamo', null, rows.map(r => -r.amort), true,
-      'Parte del pago anual del préstamo que reduce el capital adeudado (no es gasto contable, pero sí sale de la caja).');
-  }
-
-  html += totRow('Flujo de Caja Neto (FCN)', null, rows.map(r => r.fcn),
-    'FCO − Amortización del préstamo. Caja neta que efectivamente queda disponible cada año.');
-
-  // ── Sección: Inversión inicial (Año 0) y recuperaciones ──
-  html += secRow('INVERSIÓN, FINANCIAMIENTO Y RECUPERACIONES', 'Movimientos de caja del Año 0 (inversión, capital de trabajo, préstamo) y las recuperaciones del último año (valor residual, capital de trabajo).');
-
-  // Año 0: salidas
-  html += row('(-) Inversión inicial', -inv, Array(anos).fill(0), false,
-    'Suma de los valores de compra de todos los activos (pestaña Parámetros). Sale de caja en el Año 0.');
-  html += row('(-) Capital de trabajo', -kt, Array(anos).fill(0), true,
-    'Monto de capital de trabajo invertido en el Año 0 para iniciar la operación.');
-
-  if (Estado.financM === 'mixto') {
-    html += row('(+) Préstamo recibido', prestamo, Array(anos).fill(0), true,
-      'Monto del préstamo que ingresa como caja en el Año 0, financiando parte de la inversión.');
-  }
-
-  // Último año: recuperaciones
-  if (resid > 0) {
-    const residArr = Array(anos).fill(0);
-    residArr[anos - 1] = resid;
-    html += row('(+) Valor residual activos', 0, residArr, true,
-      'Valor residual de los activos, recuperado como ingreso en el último año del horizonte de evaluación.');
-  }
-
-  if (Estado.ktRecup === 'si') {
-    const ktArr = Array(anos).fill(0);
-    ktArr[anos - 1] = kt;
-    html += row('(+) Recuperación capital de trabajo', 0, ktArr, true,
-      'El capital de trabajo invertido en el Año 0 se recupera como ingreso en el último año (configurado en Parámetros).');
-  }
-
-  // FCL: incluye Año 0
-  const yr0FCL = -(inv + kt) + (Estado.financM === 'mixto' ? prestamo : 0);
-  html += totRow('Flujo de Caja Libre (FCL)', yr0FCL, rows.map(r => r.fcl),
-    'Flujo de Caja Neto + recuperaciones del último año (valor residual y capital de trabajo). Es la base para calcular VAN, TIR y Payback.');
-
-  // ── Acumulado ──
-  let acum = yr0FCL;
-  const acumArr = rows.map(r => { acum += r.fcl; return acum; });
-  html += row('Flujo acumulado', yr0FCL, acumArr, false,
-    'Suma progresiva del FCL desde el Año 0. El momento en que pasa de negativo a positivo marca el punto de recuperación (payback).');
-
-  table.innerHTML = thead + `<tbody>${html}</tbody>`;
+    seccion('Inversión, financiamiento y recuperaciones', 'Movimientos de caja del Año 0 (inversión, capital de trabajo, préstamo) y las recuperaciones del último año.'),
+    fila('', '(-) Inversión inicial', -f.inv, f.rows.map(() => null),
+      'Suma de los valores de compra de todos los activos (pestaña Supuestos). Sale de caja en el Año 0.'),
+    fila('ind', '(-) Capital de trabajo', -f.ktIni, col('invKT', -1),
+      'Caja para operar. Si depende de las ventas, cada año se invierte lo que necesita el año siguiente.'),
+    mixto && fila('ind', '(+) Préstamo recibido', f.prestamo, f.rows.map(() => null),
+      'Monto del préstamo que ingresa como caja en el Año 0, financiando parte de la inversión.'),
+    f.valorFinal > 0 && fila('ind', '(+) Valor de los activos al término', null, col('valorFinal'),
+      'Lo que valen los activos en el último año, según el criterio elegido en Supuestos (valor contable o valor residual).'),
+    f.ktRecup && fila('ind', '(+) Recuperación capital de trabajo', null, col('recKT'),
+      'El capital de trabajo invertido se recupera como ingreso en el último año (configurado en Supuestos).'),
+    f.deuda.saldo > 0 && fila('ind', '(-) Saldo pendiente del préstamo', null, col('saldoDeuda', -1),
+      'El préstamo dura más que el proyecto: lo que falta por pagar se descuenta en el último año.'),
+    fila('tot-row', 'Flujo de Caja Libre (FCL)', f.yr0, col('fcl'),
+      'Flujo de Caja Neto + movimientos de inversión y recuperaciones. Es la base para calcular VAN, TIR y Payback. Con préstamo, corresponde al flujo del inversionista.'),
+    fila('', 'Flujo acumulado', f.yr0, acumulado,
+      'Suma progresiva del FCL desde el Año 0. El momento en que pasa de negativo a positivo marca el punto de recuperación (payback).'),
+  ].filter(Boolean).join('') + '</tbody>';
 }
 
 /* ── Gráfico EBITDA vs FCN vs FCL acumulado ── */
-function renderFCFChart(rows, anos, yr0FCL) {
-  const labels  = Array.from({ length: anos }, (_, i) => 'Año ' + (i + 1));
-  const ebitda  = rows.map(r => r.ebitda);
-  const fcn     = rows.map(r => r.fcn);
-
-  // FCL acumulado desde Año 0
-  let acum = yr0FCL;
-  const fclAcum = rows.map(r => { acum += r.fcl; return acum; });
+function renderFCFChart(f, acumulado) {
+  const series = [f.rows.map(r => r.ebitda), f.rows.map(r => r.fcn), acumulado];
 
   if (chartFCF) {
-    // Si el gráfico ya tiene 3 datasets, solo actualizar datos
-    if (chartFCF.data.datasets.length === 3) {
-      chartFCF.data.labels           = labels;
-      chartFCF.data.datasets[0].data = ebitda;
-      chartFCF.data.datasets[1].data = fcn;
-      chartFCF.data.datasets[2].data = fclAcum;
-      chartFCF.update();
-      return;
-    }
-    // Si tiene menos datasets (versión antigua), destruir y recrear
-    chartFCF.destroy();
-    chartFCF = null;
+    chartFCF.data.labels = etiquetasAnos();
+    chartFCF.data.datasets.forEach((ds, i) => ds.data = series[i]);
+    chartFCF.update();
+    return;
   }
 
-  const ctx = document.getElementById('chart-fcf')?.getContext('2d');
-  if (!ctx) return;
-
-  chartFCF = new Chart(ctx, {
-    data: {
-      labels,
-      datasets: [
-        {
-          type: 'bar',
-          label: 'EBITDA',
-          data: ebitda,
-          backgroundColor: 'rgba(26,115,184,0.18)',
-          borderColor: 'rgba(26,115,184,0.9)',
-          borderWidth: 2,
-          borderRadius: 4,
-          yAxisID: 'y',
+  chartFCF = new Chart(el('chart-fcf'), {
+    data: { labels: etiquetasAnos(), datasets: [
+      { type: 'bar',  label: 'EBITDA', data: series[0], backgroundColor: 'rgba(26,115,184,0.18)',
+        borderColor: 'rgba(26,115,184,0.9)', borderWidth: 2, borderRadius: 4 },
+      { type: 'line', label: 'Flujo de Caja Neto', data: series[1], borderColor: 'rgba(27,31,39,0.9)',
+        backgroundColor: 'rgba(27,31,39,0.9)', borderWidth: 2, tension: 0.3, pointRadius: 3 },
+      { type: 'line', label: 'FCL Acumulado', data: series[2], borderColor: 'rgba(21,128,61,0.9)',
+        backgroundColor: 'rgba(21,128,61,0.9)', borderWidth: 2, tension: 0.3, pointRadius: 3, borderDash: [6, 3] },
+    ] },
+    options: { ...OPCIONES_GRAFICO, plugins: {
+      legend: LEYENDA,
+      tooltip: { callbacks: {
+        label: c => `${c.dataset.label}: ${fmt(c.raw)}`,
+        afterBody: items => {
+          const a = items.find(i => i.datasetIndex === 2);
+          return a && a.raw >= 0 && a.dataset.data[a.dataIndex - 1] < 0 ? ['Punto de recuperación'] : [];
         },
-        {
-          type: 'line',
-          label: 'Flujo de Caja Neto',
-          data: fcn,
-          borderColor: 'rgba(27,31,39,0.9)',
-          backgroundColor: 'rgba(27,31,39,0.05)',
-          borderWidth: 2,
-          tension: 0.3,
-          fill: false,
-          pointRadius: 3,
-          pointBackgroundColor: 'rgba(27,31,39,0.9)',
-          yAxisID: 'y',
-        },
-        {
-          type: 'line',
-          label: 'FCL Acumulado',
-          data: fclAcum,
-          borderColor: 'rgba(21,128,61,0.9)',
-          backgroundColor: 'rgba(21,128,61,0.05)',
-          borderWidth: 2,
-          tension: 0.4,
-          fill: false,
-          pointRadius: 3,
-          pointBackgroundColor: 'rgba(21,128,61,0.9)',
-          borderDash: [6, 3],
-          yAxisID: 'y',
-        },
-      ],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: {
-          position: 'top',
-          labels: { font: { family: 'Inter', size: 12 }, usePointStyle: true, boxWidth: 8, padding: 14 },
-        },
-        tooltip: {
-          callbacks: {
-            label: c => `${c.dataset.label}: ${fmt(c.raw)}`,
-            afterBody: (items) => {
-              // Indicar si FCL acumulado cruza cero (punto de payback)
-              const fclItem = items.find(i => i.dataset.label === 'FCL Acumulado');
-              if (fclItem && fclItem.raw >= 0) {
-                const prev = fclItem.dataset.data[fclItem.dataIndex - 1];
-                if (prev !== undefined && prev < 0) return ['Punto de recuperación'];
-              }
-              return [];
-            }
-          },
-        },
-        // Línea de referencia en cero para FCL acumulado
-        annotation: null,
-      },
-      scales: {
-        y: {
-          ticks: { callback: v => fmt(v) },
-          grid: { color: '#dbe8f2' }, border: { display: false },
-          // Línea en cero destacada
-          afterDataLimits: axis => {
-            if (axis.max < 0) axis.max = axis.max * 0.9;
-          },
-        },
-        x: { grid: { display: false } },
-      },
-    },
+      } },
+    } },
   });
 }

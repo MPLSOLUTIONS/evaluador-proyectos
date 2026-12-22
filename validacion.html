@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Comprobación de fórmulas · Evaluador de Proyectos</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="css/styles.css"/>
+<style>
+  .main p{margin-bottom:10px;max-width:760px}
+  .main .card p:last-child{margin-bottom:0}
+  .sens-table td:first-child{min-width:220px}
+</style>
+</head>
+<body>
+<div class="topbar"><div class="topbar-inner">
+  <span class="brand">MPL Solutions<span>Herramientas</span></span>
+  <a class="back-btn" href="index.html">← Volver al evaluador</a>
+</div></div>
+<div class="page-head"><div>
+  <h1>Comprobación de fórmulas</h1>
+  <p>Esta página usa el mismo código de cálculo que el evaluador y lo compara con resultados publicados.</p>
+</div></div>
+<div class="main">
+  <div class="viability" id="resumen"><div class="v-text"><h3>Calculando…</h3></div></div>
+  <div id="casos"></div>
+</div>
+
+<script src="js/calculo.js"></script>
+<script>
+const casos = [];
+// tol: la mitad de la última cifra que publica la fuente, salvo que se explique otra cosa
+const caso = (titulo, nota, filas) => casos.push({ titulo, nota, filas });
+
+const crece = (base, pct, n, ultimo) => Array.from({ length: n }, (_, i) =>
+  i === n - 1 && ultimo ? ultimo : base * (1 + pct / 100) ** i);
+const sinDeuda = n => tablaDeuda(0, 0, 1, n);
+const anos = (r, publicado) => publicado.map((p, i) => [`Flujo año ${i}`, p, r.flujos[i], 0.6]);
+
+/* ── Caso 1: confección de ropa ── */
+const activos = [{ val: 12500, vida: 0, resid: 0 }, { val: 27000, vida: 50, resid: 0 }, { val: 9000, vida: 10, resid: 0 }];
+const ventas  = crece(450000, 10, 5, 658860);
+const ropa = {
+  ing: ventas, cost: ventas.map(v => v * 0.88),
+  dep: ventas.map((_, i) => activos.reduce((t, a) => t + depEnAno(a, i), 0)),
+  inv: 48500, valorFinal: 0, kt: 0, ktMeses: 3, ktRecup: true, tax: 0.30,
+};
+const wacc = 0.8012 * 0.20 + 0.1988 * 0.16 * (1 - 0.30);
+const puro = calcularProyecto({ ...ropa, tasa: 0.1825, prestamo: 0, deuda: sinDeuda(5) });
+const inversionista = calcularProyecto({ ...ropa, tasa: 0.20, prestamo: 32000, deuda: tablaDeuda(32000, 0.16, 5, 5) });
+const fuenteRopa = '<a href="https://entrepreneurskin.wordpress.com/wp-content/uploads/2011/04/ejercicio-flujo-de-fondos-van-tir.pdf">Ejercicio práctico: Flujos de Fondos, VAN y TIR (EntrepreneurSkin)</a>';
+
+caso('Confección de ropa, sin préstamo', `Fuente: ${fuenteRopa}. Incluye terreno, depreciación, capital de trabajo de tres meses de venta, impuesto y WACC. La fuente imprime la tasa y los flujos redondeados, así que en el VAN se acepta 1 peso de diferencia.`, [
+  ['WACC (%)', 18.25, wacc * 100, 0.005],
+  ...anos(puro, [-161000, 26982, 29637, 32557, 35766, 220491]),
+  ['VAN', 16358.81, puro.van, 1],
+  ['TIR (%)', 21.32, puro.tir * 100, 0.005],
+]);
+caso('Confección de ropa, con préstamo de $32.000 al 16%', `Fuente: ${fuenteRopa}. El flujo del inversionista se descuenta al 20% que exige el inversionista. En el VAN se acepta 1 peso de diferencia por los flujos redondeados.`, [
+  ['Cuota anual', 9773.10, cuotaFrancesa(32000, 0.16, 5), 0.005],
+  ...anos(inversionista, [-129000, 18745, 21177, 23838, 26746, 211122]),
+  ['VAN', 12865.46, inversionista.van, 1],
+  ['TIR (%)', 22.93, inversionista.tir * 100, 0.005],
+]);
+
+/* ── Caso 2: Ross, Westerfield y Jordan ── */
+const ross = (ing, cost) => calcularProyecto({ ing: Array(5).fill(ing), cost: Array(5).fill(cost), dep: Array(5).fill(40000),
+  inv: 200000, valorFinal: 0, kt: 0, ktMeses: null, ktRecup: true, tasa: 0.12, tax: 0.34, prestamo: 0, deuda: sinDeuda(5) });
+const uni = u => ross(u * 80, u * 60 + 50000);
+const optimista = ross(6500 * 85, 6500 * 58 + 45000), pesimista = ross(5500 * 75, 5500 * 62 + 55000);
+caso('Nuevo producto (Ross, Westerfield y Jordan, análisis de proyectos)',
+  'Fuente de los resultados: <a href="https://www.slideshare.net/slideshow/project-analysis-and-evaluation-chapter-11/274951433">láminas del capítulo 11</a>. '
+  + 'Las láminas no muestran los precios y costos de cada escenario; los valores usados aquí reproducen su utilidad y su flujo. '
+  + 'El VAN publicado redondea el factor de descuento a cuatro decimales, por eso difiere en uno a tres pesos.', [
+  ['Base: utilidad neta', 19800, uni(6000).rows[0].utilNeta, 0.5],
+  ['Base: flujo anual', 59800, uni(6000).flujos[1], 0.5],
+  ['Base: VAN', 15567, uni(6000).van, 3],
+  ['Base: TIR (%)', 15.1, uni(6000).tir * 100, 0.05],
+  ['5.500 unidades: VAN', -8226, uni(5500).van, 3],
+  ['5.500 unidades: TIR (%)', 10.3, uni(5500).tir * 100, 0.05],
+  ['6.500 unidades: VAN', 39357, uni(6500).van, 3],
+  ['6.500 unidades: TIR (%)', 19.7, uni(6500).tir * 100, 0.05],
+  ['Optimista: flujo anual', 99730, optimista.flujos[1], 0.5],
+  ['Optimista: VAN', 159504, optimista.van, 3],
+  ['Optimista: TIR (%)', 40.9, optimista.tir * 100, 0.05],
+]);
+
+/* ── Reglas que no aparecen en esos casos, con resultado calculado a mano ── */
+const simple = (ing, extra) => calcularProyecto({ ing, cost: ing.map(() => 0), dep: ing.map(() => 0), inv: 100, valorFinal: 0,
+  kt: 0, ktMeses: null, ktRecup: true, tasa: 0.10, tax: 0, prestamo: 0, deuda: sinDeuda(ing.length), ...extra });
+const maquina = { val: 100, vida: 10, resid: 10 };
+const conDep = k => ({ inv: 100 * k, tax: 0.27, valorFinal: valorLibro({ ...maquina, val: 100 * k, resid: 10 * k }, 5),
+  dep: [0, 1, 2, 3, 4].map(i => depEnAno({ ...maquina, val: 100 * k, resid: 10 * k }, i)) });
+const cinco = Array(5).fill(40);
+const perdidas = calcularProyecto({ ing: [0, 100, 100], cost: [100, 0, 0], dep: [0, 0, 0], inv: 0, valorFinal: 0, kt: 0, ktMeses: null,
+  ktRecup: true, tasa: 0.1, tax: 0.27, prestamo: 0, deuda: sinDeuda(3) });
+caso('Reglas propias del evaluador', 'No vienen de un libro: son resultados que se pueden calcular a mano.', [
+  ['TIR de invertir 100 y recibir 110 (%)', 10, simple([110]).tir * 100, 1e-6],
+  ['Payback de invertir 100 y recibir 40 al año', 2.5, simple(cinco).pb, 1e-9],
+  ['Préstamo a 20 años en un proyecto de 5, a la misma tasa de descuento y sin impuesto: cambio en el VAN', 0,
+    simple(cinco, { prestamo: 80, deuda: tablaDeuda(80, 0.10, 20, 5) }).van - simple(cinco).van, 1e-9],
+  ['Pérdida de 100 el año 1 y ganancia de 100 el año 2: impuesto del año 2', 0, perdidas.rows[1].impuesto, 1e-9],
+  ['La misma empresa gana 100 el año 3: impuesto del año 3', 27, perdidas.rows[2].impuesto, 1e-9],
+  ['Valor contable a 5 años de una máquina de 100 (10 años, residual 10)', 55, valorLibro(maquina, 5), 1e-9],
+  ['Sensibilidad: subir la inversión 50% da lo mismo que ingresar activos 50% más caros', simple(cinco, conDep(1.5)).van,
+    calcularProyecto(variar({ ing: cinco, cost: Array(5).fill(0), kt: 0, ktMeses: null, ktRecup: true, tasa: 0.10, prestamo: 0, deuda: sinDeuda(5), ...conDep(1) }, { inversion: 50 })).van, 1e-9],
+  ['Crecimiento de 0% mantiene el monto', 100, calcValsFromPcts({ base: 100, pcts: Array(10).fill(0), vals: [], modo: Array(10).fill('pct') })[4], 1e-9],
+]);
+
+/* ── Mostrar ── */
+const n2 = v => v.toLocaleString('es-CL', { maximumFractionDigits: 2, useGrouping: 'always' });
+let malas = 0, total = 0;
+document.getElementById('casos').innerHTML = casos.map(c => `<div class="card">
+  <div class="card-header"><h2>${c.titulo}</h2></div>
+  <div class="card-body"><p class="hint">${c.nota}</p><div class="table-scroll"><table class="sens-table">
+    <thead><tr><th>Dato</th><th>Esperado</th><th>Calculado</th><th></th></tr></thead><tbody>
+    ${c.filas.map(([nm, esperado, calculado, tol]) => {
+      const ok = Math.abs(esperado - calculado) <= tol;
+      total++; if (!ok) malas++;
+      return `<tr><td>${nm}</td><td>${n2(esperado)}</td><td>${n2(calculado)}</td>
+        <td><span class="pill ${ok ? 'pill-pos' : 'pill-neg'}">${ok ? 'Coincide' : 'No coincide'}</span></td></tr>`;
+    }).join('')}</tbody></table></div></div></div>`).join('')
+  + `<div class="card"><div class="card-header"><h2>Una diferencia de criterio con Ross</h2></div><div class="card-body">
+    <p>En el escenario pesimista, Ross publica un VAN de −111.719 y el evaluador da ${n2(pesimista.van)}. No es un error de cálculo.
+    Ross supone que la pérdida de cada año rebaja los impuestos de otros negocios de la misma empresa.
+    El evaluador mira solo el proyecto: guarda la pérdida para descontarla de ganancias futuras, y en ese escenario no las hay.</p></div></div>`;
+
+const r = document.getElementById('resumen');
+r.className = 'viability ' + (malas ? 'is-noviable' : 'is-viable');
+r.innerHTML = `<div class="v-text"><h3>${malas ? `${malas} de ${total} comprobaciones no coinciden` : `Las ${total} comprobaciones coinciden`}</h3></div>`;
+document.title = (malas ? '✗ ' : '✓ ') + document.title;
+</script>
+</body>
+</html>

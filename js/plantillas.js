@@ -1,22 +1,40 @@
 /* ═══════════════════════════════════════
-   plantillas.js — Plantillas de partida por rubro
-   Precargan supuestos de ejemplo; todo es editable.
-   Valores en millones (CLP) o miles (UF), según la moneda activa.
+   plantillas.js — Plantillas de partida, guardado y carga del proyecto
+   Todo es editable después de cargar.
    activos : [nombre, tipo, valor, residual% (opcional), vida (opcional)]
-   ventas / costos : [nombre, base año 1, % de crecimiento anual]
+   ventas / costos : [nombre, base año 1, % de crecimiento anual, valores fijos {año: monto} (opcional)]
+   estado / campos : solo lo que difiere de ESTADO_BASE y CAMPOS_BASE
 ═══════════════════════════════════════ */
 
 const PLANTILLAS = {
+  // Casos con solución publicada: fuentes y comparación en validacion.html
   ejemplo: {
-    label: 'Ejemplo genérico',
-    desc: 'Caso de muestra con valores neutros.',
-    nombre: 'Proyecto de ejemplo', tipo: 'Nuevo negocio', anos: 5, kt: 30, tasa: 12,
+    label: 'Caso resuelto: confección de ropa',
+    desc: 'Ejercicio con solución publicada. Con préstamo: VAN 12.865 y TIR 22,93%. Con capital propio: VAN 16.359 y TIR 21,32%. Puede variar en unos pesos por redondeo.',
+    nombre: 'Confección de prendas de vestir', tipo: 'Nuevo negocio', anos: 5, kt: 0, tasa: 20,
     activos: [
-      ['Equipamiento principal', 'Maquinaria y equipos', 300],
-      ['Infraestructura', 'Edificios e infraestructura', 200],
+      ['Terreno', 'Terreno (no se deprecia)', 12500, 0],
+      ['Obras físicas', 'Edificios e infraestructura', 27000, 0, 50],
+      ['Instalaciones', 'Maquinaria y equipos', 9000, 0, 10],
     ],
-    ventas: [['Ingresos principales', 380, 6]],
-    costos: [['Costo de ventas', 100, 4], ['Gastos operacionales', 30, 3]],
+    // Año 5 fijo: el original redondea las unidades a 21.962
+    ventas: [['Venta de prendas', 450000, 10, { 5: 658860 }]],
+    costos: [['Costos directos (55%)', 247500, 10, { 5: 362373 }], ['Comisiones (8%)', 36000, 10, { 5: 52708.8 }],
+             ['Administración (25%)', 112500, 10, { 5: 164715 }]],
+    estado: { moneda: 'PESO', financM: 'mixto', tasaMet: 'wacc', ktModo: 'meses', valorFinalM: 'residual' },
+    campos: { 'p-kt-meses': 3, 'p-impuesto': 30, 'f-monto': 32000, 'f-tasa': 16, 'f-plazo': 5,
+              'w-dpct': 19.88, 'w-dcost': 16, 'w-pcost': 20, 'w-tax': 30 },
+  },
+  ross: {
+    label: 'Caso resuelto: Ross, nuevo producto',
+    desc: 'Ejemplo del texto de Ross, Westerfield y Jordan: VAN 15.567 y TIR 15,1%. Escenario optimista: VAN 159.504 y TIR 40,9%.',
+    nombre: 'Lanzamiento de un producto', tipo: 'Nuevo negocio', anos: 5, kt: 0, tasa: 12,
+    activos: [['Equipamiento', 'Maquinaria y equipos', 200000, 0, 5]],
+    ventas: [['6.000 unidades a $80', 480000, 0]],
+    costos: [['Costo variable, $60 por unidad', 360000, 0], ['Costos fijos', 50000, 0]],
+    estado: { moneda: 'PESO' },
+    campos: { 'p-impuesto': 34, 'esc-pes-ingresos': -14.0625, 'esc-pes-costos': -3.4146, 'esc-pes-inversion': 0,
+              'esc-opt-ingresos': 15.1042, 'esc-opt-costos': 2.9268, 'esc-opt-inversion': 0 },
   },
   blanco: {
     label: 'En blanco',
@@ -93,49 +111,94 @@ const PLANTILLAS = {
   },
 };
 
-function initPlantillas() {
-  const sel = document.getElementById('p-plantilla');
-  sel.innerHTML = Object.entries(PLANTILLAS)
-    .map(([id, t]) => `<option value="${id}">${t.label}</option>`).join('');
-  aplicarPlantilla('ejemplo');
+const ESTADO_BASE = { moneda: 'CLP', financM: 'propio', tasaMet: 'manual', ktModo: 'monto', ktRecup: 'si', valorFinalM: 'libro' };
+const CAMPOS_BASE = {
+  'p-kt-meses': 0, 'p-impuesto': 27, 'f-monto': 0, 'f-tasa': 6.5, 'f-plazo': 5,
+  'w-dpct': 40, 'w-dcost': 6.5, 'w-pcost': 15, 'w-tax': 27,
+  'esc-pes-ingresos': -10, 'esc-pes-costos': 5, 'esc-pes-inversion': 10,
+  'esc-opt-ingresos': 10, 'esc-opt-costos': -5, 'esc-opt-inversion': 0,
+};
+const CAMPOS = ['p-nombre', 'p-tipo', 'p-anos', 'p-kt', 'p-tasa', ...Object.keys(CAMPOS_BASE)];
+
+function proyectoDePlantilla(id) {
+  const t = PLANTILLAS[id];
+  return {
+    campos: { ...CAMPOS_BASE, 'p-nombre': t.nombre, 'p-tipo': t.tipo, 'p-anos': t.anos, 'p-kt': t.kt, 'p-tasa': t.tasa, ...t.campos },
+    estado: { ...ESTADO_BASE, ...t.estado, plantilla: id },
+    activos: t.activos.map(([nm, tipo, val, residPct, vida]) =>
+      ({ nm, tipo, val, vida, resid: residPct == null ? undefined : +(val * residPct / 100).toFixed(2) })),
+    ventas: t.ventas.map(f => newRow(...f)),
+    costos: t.costos.map(f => newRow(...f)),
+  };
 }
 
+/* ── Proyecto de la pantalla, en el mismo formato que recibe cargar() ── */
+function capturar() {
+  const estado = { valorUF: Estado.valorUF, plantilla: Estado.plantilla };
+  Object.keys(ESTADO_BASE).forEach(k => estado[k] = Estado[k]);
+  return {
+    campos: Object.fromEntries(CAMPOS.map(id => [id, el(id).value])),
+    estado,
+    activos: leerActivos().map(({ id, ...a }) => a),
+    ventas: Estado.ventaRows,
+    costos: Estado.costoRows,
+  };
+}
+
+function cargar(p) {
+  Object.entries(p.campos).forEach(([id, v]) => el(id).value = v);
+  Object.assign(Estado, p.estado, { ventaRows: p.ventas, costoRows: p.costos });
+  el('p-plantilla').value = Estado.plantilla;
+  el('p-plantilla-desc').textContent = PLANTILLAS[Estado.plantilla].desc;
+
+  el('activos-list').replaceChildren();
+  p.activos.forEach(a => addActivo(a));
+  marcar('moneda-toggle', Estado.moneda);
+  setTasaM(Estado.tasaMet);
+  setFinanc(Estado.financM);
+  setKTModo(Estado.ktModo);
+  setKTR(Estado.ktRecup);
+  setValorFinal(Estado.valorFinalM);
+  onAnosChange();
+
+  pintarTab(tabActiva());
+  actualizar();
+}
+
+/* ── Guardado automático en este navegador ── */
+const CLAVE = 'evaluador-proyectos-v1';
+
+function actualizar() {
+  calcular();
+  renderLive();
+  try { localStorage.setItem(CLAVE, JSON.stringify(capturar())); }
+  catch { /* almacenamiento bloqueado o lleno: la app sigue, solo no recuerda */ }
+}
+
+function leerGuardado() {
+  try { return JSON.parse(localStorage.getItem(CLAVE)); }
+  catch { return null; }
+}
+
+let sinTocar = null; // la plantilla recién cargada, para no preguntar si no hubo cambios
+
 function aplicarPlantilla(id) {
-  const t = PLANTILLAS[id];
-  if (!t) return;
+  if (JSON.stringify(capturar()) !== sinTocar
+      && !confirm('La plantilla reemplaza todos los datos actuales, y no se pueden recuperar. ¿Continuar?')) {
+    el('p-plantilla').value = Estado.plantilla;
+    return;
+  }
+  cargarPlantilla(id);
+}
+function cargarPlantilla(id) {
+  cargar(proyectoDePlantilla(id));
+  sinTocar = JSON.stringify(capturar());
+}
 
-  document.getElementById('p-plantilla').value = id;
-  document.getElementById('p-plantilla-desc').textContent = t.desc;
-
-  // Proyecto
-  document.getElementById('p-nombre').value = t.nombre;
-  document.getElementById('p-tipo').value = t.tipo;
-  document.getElementById('p-anos').value = t.anos;
-  Estado.anos = t.anos;
-  document.getElementById('p-anos-label').textContent = t.anos + ' años';
-
-  // Financiamiento y capital de trabajo
-  setFinanc('propio', document.querySelector('#financ-toggle button'));
-  document.getElementById('f-monto').value = 0;
-  document.getElementById('p-kt').value = t.kt;
-  setKTR('si', document.querySelector('#kt-toggle button'));
-  setTasaM('manual', document.querySelector('#tasa-toggle button'));
-  document.getElementById('p-tasa').value = t.tasa;
-
-  // Activos
-  document.getElementById('activos-list').innerHTML = '';
-  t.activos.forEach(([nm, tipo, val, residPct, vida]) =>
-    addActivo(nm, val, residPct == null ? null : +(val * residPct / 100).toFixed(2), vida ?? null, tipo));
-  calcFinanc();
-  calcWACC();
-
-  // Ventas y costos
-  Estado.ventaRows = t.ventas.map(([nm, base, pct]) => newRow(nm, base, pct));
-  Estado.costoRows = t.costos.map(([nm, base, pct]) => newRow(nm, base, pct));
-  if (_tabInit[1]) { renderVentas(); renderCostos(); }
-
-  // Resultados anteriores ya no aplican
-  Estado.lastFCF = null;
-  document.getElementById('res-content').classList.add('hidden');
-  document.getElementById('res-placeholder').classList.remove('hidden');
+function initPlantillas() {
+  el('p-plantilla').innerHTML = Object.entries(PLANTILLAS)
+    .map(([id, t]) => `<option value="${id}">${t.label}</option>`).join('');
+  const guardado = leerGuardado();
+  try { guardado ? cargar(guardado) : cargarPlantilla('ejemplo'); }
+  catch (e) { console.error('No se pudo abrir el proyecto guardado', e); cargarPlantilla('ejemplo'); }
 }
