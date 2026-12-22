@@ -1,7 +1,7 @@
 /* ═══════════════════════════════════════
    plantillas.js — Plantillas de partida, guardado y carga del proyecto
    Todo es editable después de cargar.
-   activos : [nombre, tipo, valor, residual% (opcional), vida (opcional), { venta, ano, iva } (opcional)]
+   activos : [nombre, tipo, valor, residual% (opcional), vida (opcional), { venta, ano } (opcional)]
    ventas / costos : [nombre, base año 1, % de crecimiento anual, valores fijos {año: monto} (opcional),
                       si entra en el capital de trabajo (opcional, solo costos)]
    estado / campos : solo lo que difiere de ESTADO_BASE y CAMPOS_BASE
@@ -28,13 +28,12 @@ const PLANTILLAS = {
   },
   uchile: {
     label: 'Caso resuelto: U. de Chile, planta de bebidas',
-    desc: 'Ejercicio con pauta publicada: VAN 194.472.888 y TIR 52,05%. Incluye IVA, una ampliación el año 6, capital de trabajo sobre costos e impuesto por la venta de los activos.',
+    desc: 'Ejercicio con pauta publicada, aquí sin IVA: VAN 196.460.876 y TIR 55,00%. La pauta considera IVA y da 194.472.888 y 52,05%. Incluye una ampliación el año 6, capital de trabajo sobre costos e impuesto por la venta de los activos.',
     nombre: 'Planta de bebidas', tipo: 'Nuevo negocio', anos: 8, kt: 0, tasa: 12,
     activos: [
       ['Terreno', 'Terreno (no se deprecia)', 5e6, 100, 0, { venta: 5e6 }],
-      ['Galpón', 'Edificios e infraestructura', 35e6, 0, 20, { venta: 12.25e6, iva: 18 }],
-      ['Dos líneas de producción', 'Maquinaria y equipos', 16e6, 0, 10, { venta: 5.6e6, iva: 18 }],
-      // La pauta no aplica IVA a esta compra
+      ['Galpón', 'Edificios e infraestructura', 35e6, 0, 20, { venta: 12.25e6 }],
+      ['Dos líneas de producción', 'Maquinaria y equipos', 16e6, 0, 10, { venta: 5.6e6 }],
       ['Tercera línea', 'Maquinaria y equipos', 8e6, 0, 10, { venta: 2.8e6, ano: 6 }],
     ],
     // Litros: 350.000; 280.000 (años 2 a 4); 364.000 (5 y 6); 447.720 (7 y 8). Precio: 450 y, desde el año 2, 540
@@ -43,8 +42,7 @@ const PLANTILLAS = {
              ['Costos fijos', 33960000, 0, {}, false],
              ['Royalty (5% y, desde el año 4, 3%)', 7875000, 0, { 2: 7560000, 4: 4536000, 5: 5896800, 7: 7253064 }, false]],
     estado: { moneda: 'PESO', ktModo: 'costos', valorFinalM: 'venta' },
-    // IVA de 18% sobre el 48,8% del costo variable que son insumos
-    campos: { 'p-impuesto': 15, 'p-kt-meses': 3, 'p-kt-iva': 8.784 },
+    campos: { 'p-impuesto': 15, 'p-kt-meses': 3 },
   },
   udec: {
     label: 'Caso resuelto: U. de Concepción, maquinaria',
@@ -144,7 +142,7 @@ const PLANTILLAS = {
 
 const ESTADO_BASE = { moneda: 'CLP', financM: 'propio', tasaMet: 'manual', ktModo: 'monto', ktRecup: 'si', valorFinalM: 'libro', ventaImp: 'si' };
 const CAMPOS_BASE = {
-  'p-kt-meses': 0, 'p-kt-iva': 0, 'p-kt-recup': 100, 'p-impuesto': 27, 'f-monto': 0, 'f-tasa': 6.5, 'f-plazo': 5,
+  'p-kt-meses': 0, 'p-kt-recup': 100, 'p-impuesto': 27, 'f-monto': 0, 'f-tasa': 6.5, 'f-plazo': 5,
   'w-dpct': 40, 'w-dcost': 6.5, 'w-pcost': 15, 'w-tax': 27,
   'esc-pes-ingresos': -10, 'esc-pes-costos': 5, 'esc-pes-inversion': 10,
   'esc-opt-ingresos': 10, 'esc-opt-costos': -5, 'esc-opt-inversion': 0,
@@ -177,9 +175,10 @@ function capturar() {
 }
 
 function cargar(p) {
-  // Un proyecto guardado con una versión anterior no trae los campos nuevos: se toman de su plantilla
+  // Un proyecto guardado con una versión anterior no trae los campos nuevos: se toman de su plantilla.
+  // Y puede traer campos que ya no existen: se ignoran
   const base = proyectoDePlantilla(p.estado.plantilla);
-  Object.entries({ ...base.campos, ...p.campos }).forEach(([id, v]) => el(id).value = v);
+  Object.entries({ ...base.campos, ...p.campos }).forEach(([id, v]) => { if (CAMPOS.includes(id)) el(id).value = v; });
   Object.assign(Estado, base.estado, p.estado, { ventaRows: p.ventas, costoRows: p.costos });
   el('p-plantilla').value = Estado.plantilla;
   el('p-plantilla-desc').textContent = PLANTILLAS[Estado.plantilla].desc;
